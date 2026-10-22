@@ -3,7 +3,7 @@ test('account-free demo routes preserve navigation and reload',async({page})=>{
  const forbidden:string[]=[];page.on('request',req=>{if(/api\/hevy|api\/coach|api\/insights|api\/chat/.test(req.url()))forbidden.push(req.url())})
  await page.goto('/');await page.getByRole('link',{name:'Try with demo data'}).click();await expect(page.getByText('DEMO DATA',{exact:true})).toBeVisible();await expect(page.getByRole('heading',{name:'Overview',exact:true})).toBeVisible()
  const nav=page.getByRole('navigation',{name:/Main navigation|Mobile navigation/}).filter({visible:true})
- await nav.getByRole('link',{name:/Exercises/}).click();await expect(page).toHaveURL(/\/exercises\?demo=1/);await page.getByPlaceholder('Find an exercise…').fill('pulldown');await expect(page.getByText('Lat Pulldown (Cable)',{exact:true})).toBeVisible()
+ await nav.getByRole('link',{name:/Exercises/}).click();await expect(page).toHaveURL(/\/exercises\?demo=1/);await page.getByPlaceholder('Find an exercise…').fill('pulldown');await expect(page.getByRole('link',{name:/Lat Pulldown/})).toBeVisible()
  await page.reload();await expect(page.getByRole('heading',{name:'Exercises',exact:true})).toBeVisible();await page.goBack();await expect(page.getByRole('heading',{name:'Overview',exact:true})).toBeVisible()
  expect(forbidden).toEqual([])
  expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true)
@@ -22,4 +22,12 @@ test('range and comparison are shareable, global, and restored by history',async
 test('custom period and invalid query are handled consistently',async({page})=>{
  await page.goto('/dashboard?demo=1&range=custom&from=2026-10-01&to=2026-10-07&compare=1');await expect(page.getByTestId('kpi-sessions')).toHaveText('4');await expect(page.getByLabel('Range start')).toHaveValue('2026-10-01')
  await page.goto('/dashboard?demo=1&range=garbage&tz=Invalid');await expect(page.getByTestId('kpi-sessions')).toHaveText('40');expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true)
+})
+test('exercise detail exposes exact records, history, and a reasoned next session',async({page})=>{
+ await page.goto('/exercises?demo=1&range=12w');await page.getByRole('link',{name:/Bench Press \(Barbell\)/}).click();await expect(page).toHaveURL(/exercises\/bench\?demo=1&range=12w/)
+ await expect(page.getByRole('heading',{name:'Bench Press (Barbell)',exact:true})).toBeVisible();await expect(page.getByRole('table',{name:'Rep personal records'}).getByRole('row')).toHaveCount(16)
+ await expect(page.getByRole('heading',{name:'Your next session'})).toBeVisible();await expect(page.getByText(/Build reps at the same load|All .* working sets reached/)).toBeVisible()
+ await expect(page.getByRole('table',{name:'Full exercise set history'})).toBeVisible();await page.locator('summary').filter({hasText:'Analysis settings'}).click();await page.getByLabel('e1RM formula').selectOption('brzycki');await expect(page.getByText('brzycki · 1–12 reps only')).toBeVisible()
+ await page.goto('/exercises/missing?demo=1');await expect(page.getByRole('heading',{name:'No exercise data in this period'})).toBeVisible()
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true)
 })

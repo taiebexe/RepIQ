@@ -267,3 +267,9 @@ The implementation should begin with Phase 1. The next new feature is the finish
 - Added URL-backed 4w/12w/6m/1y/all/custom ranges, timezone support, and previous-period comparison with equal calendar-day spans. Every retained chart, table, record selector, and coaching summary uses the same filtered dataset; no fetch occurs for range changes.
 - Streak/trend clocks respect the selected period end. Comparison accounts for missing prior history and zero denominators. All-time comparison is explicitly disabled.
 - Verification: 51 unit/integration/golden tests passed; strict typecheck, lint and production build passed. Eight desktop/mobile e2e cases cover custom/invalid ranges, shared URLs, global totals, comparison, reload, and browser history.
+
+### Phase 4 — implemented
+
+- Added stable `/exercises/[id]` detail routes, with raw time-scale e1RM/rolling mean, session volume, 1–15 exact-rep records, typed PR timeline, and full set history including warm-ups. Unknown exercises/range gaps have recoverable states.
+- Added goal-aware double progression with adjustable load increments and evidence/reasoning. Mixed prescriptions retain their actual rep counts rather than being mislabeled as identical sets.
+- Verification: strict typecheck/lint, 51 unit/golden tests, and production build passed. Ten desktop/mobile e2e cases now cover exercise navigation, rep table completeness, set history, formula settings, and invalid IDs in addition to existing flows.

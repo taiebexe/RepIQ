@@ -137,7 +137,8 @@ export function nextSession(sessions:ExerciseSession[], goal:Goal, increment=2.5
   const sets=last.sets
   if(sets.some(s=>s.load==null||s.load!==sets[0].load)||last.exercise.exercise_type==='bodyweight_assisted_reps')return {title:'Choose a consistent working load',reason:'Mixed or assisted loads need a stable prescription before double progression can suggest an increase.'}
   const load=sets[0].load!,reps=Math.min(...sets.map(s=>s.set.reps!)),n=sets.length
-  if(reps>=high) return {title:`Last: ${n}×${reps} @ ${load} kg → try ${n}×${low} @ ${load+increment} kg`,reason:`All ${n} working sets reached the ${high}-rep ceiling. Increase by your ${increment} kg increment and return to ${low} reps. Effective load is shown for bodyweight lifts.`}
-  return {title:`Last: ${n}×${reps} @ ${load} kg → try ${n}×${Math.min(reps+1,high)} @ ${load} kg`,reason:`Build reps at the same load until every working set reaches ${high}. Based on ${last.date}; this is a prescription to try, not a predicted result. Effective load is shown for bodyweight lifts.`}
+  const lastPrescription=new Set(sets.map(s=>s.set.reps)).size===1?`${n}×${reps}`:`${sets.map(s=>s.set.reps).join('/')} reps`
+  if(reps>=high) return {title:`Last: ${lastPrescription} @ ${load} kg → try ${n}×${low} @ ${load+increment} kg`,reason:`All ${n} working sets reached the ${high}-rep ceiling. Increase by your ${increment} kg increment and return to ${low} reps. Effective load is shown for bodyweight lifts.`}
+  return {title:`Last: ${lastPrescription} @ ${load} kg → try ${n}×${Math.min(reps+1,high)} @ ${load} kg`,reason:`Build reps at the same load until every working set reaches ${high}. Based on ${last.date}; this is a prescription to try, not a predicted result. Effective load is shown for bodyweight lifts.`}
 }
 export function delta(current:number,previous:number):{absolute:number;percent:number|null}{return {absolute:current-previous,percent:previous>0?(current-previous)/previous*100:null}}
