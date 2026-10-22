@@ -50,3 +50,7 @@ it('falls back safely on malformed custom ranges and preserves a real leap day',
  expect(rangeFor('custom',context.now,'UTC','2025-01-01','2027-01-01','2027-02-01')).toEqual({start:'2026-07-31',end:'2026-10-22'})
  expect(rangeFor('custom',context.now,'UTC','2020-01-01','2024-02-29','2024-03-01')).toEqual({start:'2024-02-29',end:'2024-03-01'})
 })
+it('aggregates multiple local-day sessions, with volume-based intensity and exact totals',async()=>{
+ const {workoutTotals,heatLevel}=await import('../lib/metrics');const a=workout('2026-10-19T08:00:00Z'),b=workout('2026-10-19T18:00:00Z',exercise([set(100,10)]),'second');const m=computeMetrics([a,b],context),day=m.days.find(d=>d.date==='2026-10-19')!
+ expect(day.count).toBe(2);expect(day.workoutIds).toHaveLength(2);expect(day.volume).toBe(1600);expect(workoutTotals(a,context).volume+workoutTotals(b,context).volume).toBe(day.volume);expect(heatLevel(200,1000)).toBe(1);expect(heatLevel(900,1000)).toBe(4);expect(heatLevel(0,1000)).toBe(0)
+})

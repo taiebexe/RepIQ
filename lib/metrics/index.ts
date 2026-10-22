@@ -142,3 +142,13 @@ export function nextSession(sessions:ExerciseSession[], goal:Goal, increment=2.5
   return {title:`Last: ${lastPrescription} @ ${load} kg → try ${n}×${Math.min(reps+1,high)} @ ${load} kg`,reason:`Build reps at the same load until every working set reaches ${high}. Based on ${last.date}; this is a prescription to try, not a predicted result. Effective load is shown for bodyweight lifts.`}
 }
 export function delta(current:number,previous:number):{absolute:number;percent:number|null}{return {absolute:current-previous,percent:previous>0?(current-previous)/previous*100:null}}
+
+export function workoutTotals(w:HevyWorkout,context:MetricContext){
+ const sessions=w.exercises.map(ex=>sessionMetric(w,ex,context)),duration=(Date.parse(w.end_time)-Date.parse(w.start_time))/60000
+ return {volume:sessions.reduce((a,s)=>a+s.volume,0),sets:sessions.reduce((a,s)=>a+s.sets.length,0),unknown:sessions.reduce((a,s)=>a+s.unknownVolumeSets,0),duration:duration>0&&duration<300?duration:null}
+}
+export function repRangesFor(metrics:Metrics){
+ const sets=metrics.exercises.flatMap(e=>e.sessions.flatMap(s=>s.sets)),ranges=[{label:'Strength (1-5)',low:1,high:5},{label:'Hypertrophy (6-12)',low:6,high:12},{label:'Endurance (13-20)',low:13,high:20},{label:'High Rep (21+)',low:21,high:Infinity}]
+ return ranges.map(r=>{const count=sets.filter(s=>s.set.reps!>=r.low&&s.set.reps!<=r.high).length;return {range:r.label,count,percentage:sets.length?Math.round(count/sets.length*1000)/10:0}})
+}
+export function heatLevel(volume:number,max:number):number {return volume<=0||max<=0?0:Math.min(4,Math.max(1,Math.ceil(volume/max*4)))}

@@ -50,7 +50,7 @@ export default function TimeOfDay({ data }: { data: TimeOfDayBucket[] }) {
                 />
               }
             />
-            <Bar dataKey="count" name="Started" radius={[2, 2, 0, 0]}>
+            <Bar isAnimationActive={false} dataKey="count" name="Started" radius={[2, 2, 0, 0]}>
               {visible.map((d) => (
                 <Cell key={d.hour} fill={d.hour === peak.hour ? colors.accent : '#4a4945'} />
               ))}

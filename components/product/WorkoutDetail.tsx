@@ -1,0 +1,16 @@
+'use client'
+import Link from 'next/link'
+import {Card,Button} from '@/components/ui'
+import {workoutTotals,sessionMetric,working,exerciseId,localDate} from '@/lib/metrics'
+import {useAnalysis} from './AppShell'
+import {kg,number} from './Screens'
+import Table from './Table'
+export default function WorkoutDetail({id}:{id:string}){
+ const {metrics:m,dataset,context,href,updateUrl}=useAnalysis(),w=m.workouts.find(w=>w.id===id)
+ if(!w)return <Card title={dataset.workouts.some(w=>w.id===id)?'Workout outside selected range':'Workout not found'}><p className="text-sm text-muted">Choose all history to include older sessions, or return to Overview.</p><Button variant="secondary" onClick={()=>updateUrl({range:'all'})} className="mt-4">Show all history</Button></Card>
+ const totals=workoutTotals(w,context),records=m.records.filter(r=>r.workoutId===id)
+ return <><Link className="text-xs text-muted hover:text-ink" href={href('/dashboard')}>← Overview</Link><div><p className="eyebrow">{localDate(w.start_time,context.timezone)} · {new Date(w.start_time).toLocaleTimeString('en-GB',{hour:'2-digit',minute:'2-digit',timeZone:context.timezone})}</p><h2 className="mt-2 text-3xl font-semibold">{w.title}</h2>{w.description&&<p className="mt-2 text-sm text-muted">{w.description}</p>}</div><div className="kpi-grid">{[['Working volume',kg(totals.volume)],['Working sets',String(totals.sets)],['Duration',totals.duration?`${number(totals.duration)} min`:'Unavailable'],['PRs hit',String(records.length)]].map(([label,value])=><div className="kpi" key={label}><p className="text-xs text-muted">{label}</p><p className="mt-3 text-2xl font-semibold tnum">{value}</p></div>)}</div>{!!totals.unknown&&<p className="text-xs text-caution">{totals.unknown} sets have unknown effective load and are excluded from known volume.</p>}
+  {records.length>0&&<Card title="New bests in this session"><ul className="flex flex-wrap gap-3">{records.map((r,i)=><li key={i} className="rounded border border-accent/20 bg-accent/5 p-3 text-xs"><p className="font-medium">{r.exercise}</p><p className="mt-1 text-muted">{r.type==='e1rm'?'Estimated 1RM':r.type==='weight'?'Top set load':'Session volume'} · {kg(r.value)}</p></li>)}</ul></Card>}
+  {w.exercises.map((ex,index)=>{const s=sessionMetric(w,ex,context);return <Card key={index} title={<Link className="hover:text-accent" href={href(`/exercises/${encodeURIComponent(exerciseId(ex))}`)}>{index+1}. {ex.title} ↗</Link>} description={`${kg(s.volume)} working volume${ex.exercise_type?.startsWith('bodyweight')?' · bodyweight-inclusive load estimate':''}`}><Table caption={`${ex.title} sets`} rows={ex.sets.map((set,i)=>({set,i,metric:s.sets.find(m=>m.set===set)}))} columns={[{label:'Set',render:r=>r.i+1},{label:'Type',render:r=>r.set.set_type},{label:'External kg',render:r=>r.set.weight_kg??'—',numeric:true},{label:'Effective kg',render:r=>r.metric?.load?.toFixed(1)??'—',numeric:true},{label:'Reps',render:r=>r.set.reps??'—',numeric:true},{label:'Volume kg',render:r=>working(r.set)?r.metric?.volume?.toFixed(1)??'Unknown':'Warm-up',numeric:true},{label:'RPE',render:r=>r.set.rpe??'Not logged',numeric:true}]}/>{ex.notes&&<p className="mt-3 text-xs text-muted">{ex.notes}</p>}</Card>})}
+ </>
+}

@@ -273,3 +273,9 @@ The implementation should begin with Phase 1. The next new feature is the finish
 - Added stable `/exercises/[id]` detail routes, with raw time-scale e1RM/rolling mean, session volume, 1–15 exact-rep records, typed PR timeline, and full set history including warm-ups. Unknown exercises/range gaps have recoverable states.
 - Added goal-aware double progression with adjustable load increments and evidence/reasoning. Mixed prescriptions retain their actual rep counts rather than being mislabeled as identical sets.
 - Verification: strict typecheck/lint, 51 unit/golden tests, and production build passed. Ten desktop/mobile e2e cases now cover exercise navigation, rep table completeness, set history, formula settings, and invalid IDs in addition to existing flows.
+
+### Phase 5 — implemented; Overview expanded following product feedback
+
+- Added a volume-intensity calendar with exact-value labels, keyboard links, multiple-session selection, and an accessible table. Added `/workouts/[id]` with every exercise/set, working volume, duration, and computed PRs; exercise histories link back to source workouts.
+- Restored the rich Overview requested during implementation: six KPIs, lift progression, weekly muscle sets, rep ranges, duration, start times, recent PRs, strength signals, workload, consistency, muscle split, calendar, and recent sessions. The exercise index remains focused; deeper analysis lives on detail pages. This supersedes the earlier plan's narrower Overview scope.
+- Verification: 52 unit/integration/golden tests, typecheck, lint, production build and 12 desktop/mobile e2e cases passed, including keyboard calendar → workout → exercise navigation and cross-aggregate workout totals. Recharts remains lazy-loaded to avoid adding it to every page's initial bundle.
