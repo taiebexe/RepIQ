@@ -45,3 +45,8 @@ describe('records and suggestions',()=>{
   it('increases reps, then load only at the ceiling',()=>{const ex=exercise([set(60,10),set(60,10),set(60,10)]);expect(nextSession([sessionMetric(workout(undefined,ex),ex,context)],'hypertrophy').title).toContain('3×11 @ 60');const top=exercise([set(60,12),set(60,12),set(60,12)]);expect(nextSession([sessionMetric(workout(undefined,top),top,context)],'hypertrophy').title).toContain('3×8 @ 62.5')})
   it('does not return infinite percentage deltas',()=>expect(delta(10,0)).toEqual({absolute:10,percent:null}))
 })
+it('falls back safely on malformed custom ranges and preserves a real leap day',()=>{
+ expect(rangeFor('custom',context.now,'UTC','2025-01-01','2026-13-01','2026-01-01')).toEqual({start:'2026-07-31',end:'2026-10-22'})
+ expect(rangeFor('custom',context.now,'UTC','2025-01-01','2027-01-01','2027-02-01')).toEqual({start:'2026-07-31',end:'2026-10-22'})
+ expect(rangeFor('custom',context.now,'UTC','2020-01-01','2024-02-29','2024-03-01')).toEqual({start:'2024-02-29',end:'2024-03-01'})
+})

@@ -11,3 +11,15 @@ test('account-free demo routes preserve navigation and reload',async({page})=>{
 test('direct demo link and chart table work without a session',async({page})=>{
  await page.goto('/dashboard?demo=1');await page.getByText('View exact values',{exact:true}).click();await expect(page.getByRole('table',{name:'Weekly volume'})).toBeVisible();await expect(page.getByRole('heading',{name:'The work adds up'})).toBeVisible()
 })
+test('range and comparison are shareable, global, and restored by history',async({page})=>{
+ await page.goto('/dashboard?demo=1');await expect(page.getByTestId('kpi-sessions')).toHaveText('40')
+ await page.getByRole('button',{name:'All',exact:true}).click();await expect(page).toHaveURL(/range=all/);await expect(page.getByTestId('kpi-sessions')).toHaveText('252');await expect(page.getByRole('checkbox',{name:'Compare previous period'})).toBeDisabled()
+ await page.getByRole('button',{name:'4w',exact:true}).click();await expect(page.getByRole('button',{name:'4w',exact:true})).toHaveAttribute('aria-pressed','true');await page.getByRole('checkbox',{name:'Compare previous period'}).check();await expect(page).toHaveURL(/compare=1/);await expect(page.getByTestId('comparison')).toHaveCount(4)
+ const count=await page.getByTestId('kpi-sessions').textContent();expect(Number(count)).toBeLessThan(40)
+ const nav=page.getByRole('navigation',{name:/Main navigation|Mobile navigation/}).filter({visible:true});await nav.getByRole('link',{name:/Exercises/}).click();await expect(page).toHaveURL(/exercises.*range=4w.*compare=1/);await page.goBack();await expect(page).toHaveURL(/dashboard.*compare=1/);await expect(page.getByTestId('kpi-sessions')).toHaveText(count!)
+ await page.reload();await expect(page.getByTestId('comparison')).toHaveCount(4)
+})
+test('custom period and invalid query are handled consistently',async({page})=>{
+ await page.goto('/dashboard?demo=1&range=custom&from=2026-10-01&to=2026-10-07&compare=1');await expect(page.getByTestId('kpi-sessions')).toHaveText('4');await expect(page.getByLabel('Range start')).toHaveValue('2026-10-01')
+ await page.goto('/dashboard?demo=1&range=garbage&tz=Invalid');await expect(page.getByTestId('kpi-sessions')).toHaveText('40');expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true)
+})

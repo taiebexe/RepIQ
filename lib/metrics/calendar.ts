@@ -37,9 +37,8 @@ export function rangeFor(preset: RangePreset, now: string, timezone: string, fir
     const lastDay = new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth() + 1, 0)).getUTCDate()
     date.setUTCDate(Math.min(day, lastDay)); start = addDays(date.toISOString().slice(0, 10), 1)
   }
-  if (preset === 'custom' && isDate(customStart) && isDate(customEnd) && customStart <= customEnd) { start = customStart; end = customEnd > today ? today : customEnd }
-  // Bound rendering/work to ten years while preserving all legitimate imported history.
-  if (daysBetween(start, end) > 3660) start = addDays(end, -3660)
+  if (preset === 'custom' && isDate(customStart) && isDate(customEnd) && customStart <= customEnd && customStart <= today) { start = customStart; end = customEnd > today ? today : customEnd }
+  if (preset === 'custom' && (!isDate(customStart) || !isDate(customEnd) || customStart > customEnd || customStart > today)) start = addDays(today, -83)
   return { start, end }
 }
 export function previousRange(range: { start: string; end: string }) { const n = daysBetween(range.start, range.end) + 1; return { start: addDays(range.start, -n), end: addDays(range.start, -1) } }

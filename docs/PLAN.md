@@ -261,3 +261,9 @@ The implementation should begin with Phase 1. The next new feature is the finish
 - Added independent routes, shared per-tab normalized dataset/cache, safe session loading/signout, settings, refined hero/demo entry, and responsive product shell. No Hevy or provider calls are required for demo exploration.
 - Removed duplicated progression/rep-range surfaces from Overview. All retained charts have exact-value tables and reduced-motion behavior.
 - Verification: strict typecheck/lint/unit tests and production build passed; 4 Playwright cases passed on desktop and 375 px, checking demo entry, no credential/provider calls, navigation/history/reload, tables, and overflow. Collaborative-browser review completed on desktop and mobile.
+
+### Phase 3 — implemented
+
+- Added URL-backed 4w/12w/6m/1y/all/custom ranges, timezone support, and previous-period comparison with equal calendar-day spans. Every retained chart, table, record selector, and coaching summary uses the same filtered dataset; no fetch occurs for range changes.
+- Streak/trend clocks respect the selected period end. Comparison accounts for missing prior history and zero denominators. All-time comparison is explicitly disabled.
+- Verification: 51 unit/integration/golden tests passed; strict typecheck, lint and production build passed. Eight desktop/mobile e2e cases cover custom/invalid ranges, shared URLs, global totals, comparison, reload, and browser history.
