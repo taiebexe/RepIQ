@@ -1,11 +1,12 @@
 'use client'
 
-import { useState, useRef, useEffect } from 'react'
+import { useState, useRef, useEffect, FormEvent } from 'react'
 import { ChatMessage } from '@/lib/types'
+import { Button, cn } from './ui'
 
 const SUGGESTIONS = [
-  'What muscle group am I training most?',
-  'Am I overtraining?',
+  'Which muscle group am I training most?',
+  'Am I training too often?',
   'What is my strongest lift?',
   'How has my volume changed recently?',
 ]
@@ -24,14 +25,14 @@ export default function DataChat({
 
   useEffect(() => {
     scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight, behavior: 'smooth' })
-  }, [messages])
+  }, [messages, loading])
 
   async function send(text?: string) {
     const question = (text || input).trim()
     if (!question || loading) return
 
-    const newMessages: ChatMessage[] = [...messages, { role: 'user', content: question }]
-    setMessages(newMessages)
+    const next: ChatMessage[] = [...messages, { role: 'user', content: question }]
+    setMessages(next)
     setInput('')
     setLoading(true)
 
@@ -39,34 +40,34 @@ export default function DataChat({
       const res = await fetch('/api/chat', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ messages: newMessages, aiContext, biometrics }),
+        body: JSON.stringify({ messages: next, aiContext, biometrics }),
       })
       const data = await res.json()
-      setMessages([...newMessages, { role: 'assistant', content: data.reply || data.error || 'No response' }])
+      setMessages([...next, { role: 'assistant', content: data.reply || data.error || 'No response.' }])
     } catch {
-      setMessages([...newMessages, { role: 'assistant', content: 'Failed to get a response. Please try again.' }])
+      setMessages([...next, { role: 'assistant', content: 'Something went wrong. Try again.' }])
     } finally {
       setLoading(false)
     }
   }
 
+  function onSubmit(e: FormEvent) {
+    e.preventDefault()
+    send()
+  }
+
   return (
-    <div className="flex flex-col" style={{ height: 380 }}>
-      {/* Messages area */}
-      <div
-        ref={scrollRef}
-        className="flex-1 space-y-3 overflow-y-auto pr-1"
-        style={{ scrollbarWidth: 'thin', scrollbarColor: '#333 transparent' }}
-      >
+    <div className="flex h-[440px] flex-col">
+      <div ref={scrollRef} className="-mx-1 flex-1 space-y-3 overflow-y-auto px-1">
         {messages.length === 0 ? (
-          <div className="flex h-full flex-col items-center justify-center gap-3">
-            <p className="text-sm text-[#888]">Ask anything about your training data</p>
-            <div className="flex flex-wrap justify-center gap-2">
+          <div className="flex h-full flex-col justify-end">
+            <p className="mb-2 text-xs text-muted">Try asking</p>
+            <div className="space-y-1.5">
               {SUGGESTIONS.map((s) => (
                 <button
                   key={s}
                   onClick={() => send(s)}
-                  className="rounded-full border border-[#1e1e2e] px-3 py-1.5 text-xs text-[#888] transition-colors hover:border-[#4f6ef7] hover:text-[#4f6ef7]"
+                  className="block w-full rounded-md border border-line px-3 py-2 text-left text-[13px] text-ink-2 transition-colors hover:border-line-strong hover:bg-raised"
                 >
                   {s}
                 </button>
@@ -75,16 +76,12 @@ export default function DataChat({
           </div>
         ) : (
           messages.map((msg, i) => (
-            <div
-              key={i}
-              className={`flex ${msg.role === 'user' ? 'justify-end' : 'justify-start'}`}
-            >
+            <div key={i} className={cn('flex', msg.role === 'user' ? 'justify-end' : 'justify-start')}>
               <div
-                className={`max-w-[85%] rounded-xl px-3.5 py-2.5 text-sm ${
-                  msg.role === 'user'
-                    ? 'bg-[#4f6ef7] text-white'
-                    : 'border border-[#1e1e2e] bg-[#0d0d15] text-[#ccc]'
-                }`}
+                className={cn(
+                  'max-w-[85%] whitespace-pre-wrap rounded-lg px-3.5 py-2.5 text-[13px] leading-relaxed',
+                  msg.role === 'user' ? 'bg-raised text-ink' : 'border border-line text-ink-2',
+                )}
               >
                 {msg.content}
               </div>
@@ -93,35 +90,32 @@ export default function DataChat({
         )}
         {loading && (
           <div className="flex justify-start">
-            <div className="rounded-xl border border-[#1e1e2e] bg-[#0d0d15] px-4 py-3">
-              <div className="flex gap-1">
-                <span className="h-2 w-2 animate-bounce rounded-full bg-[#555]" style={{ animationDelay: '0ms' }} />
-                <span className="h-2 w-2 animate-bounce rounded-full bg-[#555]" style={{ animationDelay: '150ms' }} />
-                <span className="h-2 w-2 animate-bounce rounded-full bg-[#555]" style={{ animationDelay: '300ms' }} />
-              </div>
+            <div className="flex gap-1 rounded-lg border border-line px-3.5 py-3" aria-label="Thinking">
+              {[0, 150, 300].map((d) => (
+                <span
+                  key={d}
+                  className="h-1.5 w-1.5 animate-pulse rounded-full bg-muted"
+                  style={{ animationDelay: `${d}ms` }}
+                />
+              ))}
             </div>
           </div>
         )}
       </div>
 
-      {/* Input */}
-      <div className="mt-3 flex gap-2">
+      <form onSubmit={onSubmit} className="mt-4 flex gap-2">
         <input
           type="text"
           value={input}
           onChange={(e) => setInput(e.target.value)}
-          onKeyDown={(e) => e.key === 'Enter' && send()}
-          placeholder="Ask about your training..."
-          className="flex-1 rounded-lg border border-[#1e1e2e] bg-[#0d0d15] px-3.5 py-2.5 text-sm text-white placeholder-[#555] outline-none focus:border-[#4f6ef7]"
+          placeholder="Ask a question about your training"
+          aria-label="Question"
+          className="input"
         />
-        <button
-          onClick={() => send()}
-          disabled={loading || !input.trim()}
-          className="rounded-lg bg-[#4f6ef7] px-4 py-2.5 text-sm font-medium text-white transition-colors hover:bg-[#3d5ce5] disabled:opacity-40"
-        >
+        <Button type="submit" disabled={loading || !input.trim()}>
           Send
-        </button>
-      </div>
+        </Button>
+      </form>
     </div>
   )
 }

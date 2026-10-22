@@ -1,79 +1,57 @@
 'use client'
 
+import { Logo, cn } from './ui'
+import { TABS, Tab } from './Sidebar'
+
 export default function TopBar({
-  username,
-  authType,
-  onDisconnect,
-  sidebarCollapsed,
+  activeTab,
+  onTabChange,
+  onSignOut,
 }: {
-  username: string
-  authType: string
-  onDisconnect: () => void
-  sidebarCollapsed: boolean
+  activeTab: Tab
+  onTabChange: (tab: Tab) => void
+  onSignOut: () => void
 }) {
-  const initials = username
-    .split(/[\s._-]/)
-    .map((w) => w[0]?.toUpperCase() || '')
-    .slice(0, 2)
-    .join('')
+  const current = TABS.find((t) => t.id === activeTab) ?? TABS[0]
 
   return (
-    <header
-      className={`fixed right-0 top-0 z-20 flex h-16 items-center justify-between border-b border-[#1e1e2e] bg-[#0a0a0f]/80 px-6 backdrop-blur-sm transition-all duration-300 ${
-        sidebarCollapsed ? 'left-[68px]' : 'left-[220px]'
-      }`}
-    >
-      <div />
-
-      {/* Right side: account info + logout */}
-      <div className="flex items-center gap-4">
-        {/* Auth badge */}
-        {authType === 'credentials' && (
-          <span className="rounded-full bg-[#22c55e15] px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wide text-[#22c55e]">
-            Full Access
-          </span>
-        )}
-        {authType === 'api_key' && (
-          <span className="rounded-full bg-[#f59e0b15] px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wide text-[#f59e0b]">
-            API Key
-          </span>
-        )}
-
-        {/* Account */}
-        <div className="flex items-center gap-2.5">
-          <div className="flex h-8 w-8 items-center justify-center rounded-full bg-[#4f6ef7]">
-            <span className="text-xs font-bold text-white">{initials || 'U'}</span>
-          </div>
-          <div className="hidden sm:block">
-            <p className="text-sm font-medium leading-tight text-white">{username}</p>
-            <p className="text-[10px] leading-tight text-[#555]">Hevy Account</p>
-          </div>
-        </div>
-
-        {/* Divider */}
-        <div className="h-6 w-px bg-[#1e1e2e]" />
-
-        {/* Logout */}
+    <header className="sticky top-0 z-20 border-b border-line bg-canvas/85 backdrop-blur-md">
+      {/* Mobile: brand + sign out */}
+      <div className="flex h-14 items-center justify-between px-4 lg:hidden">
+        <Logo />
         <button
-          onClick={onDisconnect}
-          className="flex items-center gap-1.5 rounded-lg px-3 py-2 text-sm text-[#888] transition-colors hover:bg-[#1e1e2e] hover:text-red-400"
+          onClick={onSignOut}
+          className="rounded-md px-2.5 py-1.5 text-[13px] text-muted hover:bg-raised hover:text-ink"
         >
-          <svg
-            width="16"
-            height="16"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          >
-            <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
-            <polyline points="16,17 21,12 16,7" />
-            <line x1="21" y1="12" x2="9" y2="12" />
-          </svg>
-          <span className="hidden sm:inline">Logout</span>
+          Sign out
         </button>
+      </div>
+
+      {/* Mobile: tab row */}
+      <nav className="-mb-px flex gap-1 overflow-x-auto px-3 lg:hidden" aria-label="Main">
+        {TABS.map((tab) => {
+          const active = tab.id === activeTab
+          return (
+            <button
+              key={tab.id}
+              onClick={() => onTabChange(tab.id)}
+              aria-current={active ? 'page' : undefined}
+              className={cn(
+                'whitespace-nowrap border-b-2 px-2.5 pb-2.5 pt-1 text-[13px] font-medium transition-colors',
+                active ? 'border-accent text-ink' : 'border-transparent text-muted hover:text-ink-2',
+              )}
+            >
+              {tab.label}
+            </button>
+          )
+        })}
+      </nav>
+
+      {/* Desktop: page title */}
+      <div className="mx-auto hidden h-14 max-w-[1280px] items-center px-8 lg:flex">
+        <h1 className="text-[15px] font-semibold text-ink">{current.label}</h1>
+        <span className="mx-3 h-4 w-px bg-line" />
+        <p className="text-[13px] text-muted">{current.description}</p>
       </div>
     </header>
   )

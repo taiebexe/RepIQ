@@ -1,89 +1,53 @@
 'use client'
 
-import {
-  AreaChart,
-  Area,
-  XAxis,
-  YAxis,
-  Tooltip,
-  ResponsiveContainer,
-  CartesianGrid,
-  ReferenceLine,
-} from 'recharts'
+import { LineChart, Line, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid, ReferenceLine } from 'recharts'
 import { SessionDuration } from '@/lib/types'
+import { axisProps, colors, cursorLine, gridProps } from '@/lib/theme'
+import { formatLongDate, formatShortDate } from '@/lib/format'
+import { ChartTooltip, Empty } from './ui'
+
+const RECENT = 30
 
 export default function DurationTrend({ data }: { data: SessionDuration[] }) {
-  if (data.length === 0) {
-    return (
-      <div className="flex h-[250px] items-center justify-center text-sm text-[#888]">
-        No duration data available
-      </div>
-    )
+  const sessions = data
+    .filter((d) => d.durationMin > 0)
+    .sort((a, b) => a.date.localeCompare(b.date))
+    .slice(-RECENT)
+
+  if (sessions.length === 0) {
+    return <Empty>No session durations recorded.</Empty>
   }
 
-  const avg = Math.round(
-    data.reduce((s, d) => s + d.durationMin, 0) / data.length
-  )
+  const avg = Math.round(sessions.reduce((s, d) => s + d.durationMin, 0) / sessions.length)
 
   return (
     <div>
-      <div className="mb-3 flex items-baseline gap-2">
-        <span className="text-xs text-[#888]">
-          Average: <span className="font-medium text-white">{avg} min</span>
-        </span>
+      <p className="text-xs text-muted">Average, last {sessions.length} sessions</p>
+      <p className="text-2xl font-semibold tracking-tight text-ink">{avg} min</p>
+
+      <div className="mt-4 -ml-2">
+        <ResponsiveContainer width="100%" height={180}>
+          <LineChart data={sessions} margin={{ top: 8, right: 8, bottom: 0, left: 0 }}>
+            <CartesianGrid {...gridProps} />
+            <XAxis dataKey="date" {...axisProps} tickFormatter={formatShortDate} minTickGap={40} />
+            <YAxis {...axisProps} width={36} allowDecimals={false} />
+            <Tooltip
+              cursor={cursorLine}
+              content={<ChartTooltip labelFormatter={formatLongDate} valueFormatter={(v) => `${v} min`} />}
+            />
+            <ReferenceLine y={avg} stroke={colors.faint} strokeDasharray="3 3" />
+            <Line
+              type="monotone"
+              dataKey="durationMin"
+              name="Duration"
+              stroke={colors.accent}
+              strokeWidth={2}
+              dot={false}
+              activeDot={{ r: 4, fill: colors.accent, stroke: colors.surface, strokeWidth: 2 }}
+            />
+          </LineChart>
+        </ResponsiveContainer>
       </div>
-      <ResponsiveContainer width="100%" height={230}>
-        <AreaChart data={data}>
-          <defs>
-            <linearGradient id="colorDur" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="5%" stopColor="#8b5cf6" stopOpacity={0.2} />
-              <stop offset="95%" stopColor="#8b5cf6" stopOpacity={0} />
-            </linearGradient>
-          </defs>
-          <CartesianGrid strokeDasharray="3 3" stroke="#1e1e2e" />
-          <XAxis
-            dataKey="date"
-            stroke="#555"
-            fontSize={11}
-            tickFormatter={(v) =>
-              new Date(v).toLocaleDateString('en-US', {
-                month: 'short',
-                day: 'numeric',
-              })
-            }
-          />
-          <YAxis stroke="#555" fontSize={11} tickFormatter={(v) => `${v}m`} />
-          <Tooltip
-            contentStyle={{
-              backgroundColor: '#111118',
-              border: '1px solid #1e1e2e',
-              borderRadius: '8px',
-              fontSize: '12px',
-            }}
-            formatter={(value) => [`${value} min`, 'Duration']}
-            labelFormatter={(v) =>
-              new Date(v).toLocaleDateString('en-US', {
-                month: 'long',
-                day: 'numeric',
-              })
-            }
-          />
-          <ReferenceLine
-            y={avg}
-            stroke="#8b5cf6"
-            strokeDasharray="4 4"
-            strokeOpacity={0.5}
-          />
-          <Area
-            type="monotone"
-            dataKey="durationMin"
-            stroke="#8b5cf6"
-            strokeWidth={2}
-            fill="url(#colorDur)"
-            dot={{ fill: '#8b5cf6', r: 2, strokeWidth: 0 }}
-          />
-        </AreaChart>
-      </ResponsiveContainer>
     </div>
   )
 }

@@ -1,155 +1,133 @@
 'use client'
 
-import { useState } from 'react'
+import { Logo, cn } from './ui'
 
 export type Tab = 'dashboard' | 'ai-coach' | 'exercises' | 'records'
 
-const TABS: { id: Tab; label: string; icon: JSX.Element }[] = [
+const iconProps = {
+  width: 16,
+  height: 16,
+  viewBox: '0 0 24 24',
+  fill: 'none',
+  stroke: 'currentColor',
+  strokeWidth: 1.75,
+  strokeLinecap: 'round' as const,
+  strokeLinejoin: 'round' as const,
+  'aria-hidden': true,
+}
+
+export const TABS: { id: Tab; label: string; description: string; icon: JSX.Element }[] = [
   {
     id: 'dashboard',
-    label: 'Dashboard',
+    label: 'Overview',
+    description: 'Training summary across your full Hevy history',
     icon: (
-      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-        <rect x="3" y="3" width="7" height="7" rx="1" />
-        <rect x="14" y="3" width="7" height="7" rx="1" />
-        <rect x="3" y="14" width="7" height="7" rx="1" />
-        <rect x="14" y="14" width="7" height="7" rx="1" />
-      </svg>
-    ),
-  },
-  {
-    id: 'ai-coach',
-    label: 'AI Coach',
-    icon: (
-      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-        <path d="M12 2a8 8 0 0 1 8 8c0 3.3-2 6.2-5 7.5V19a2 2 0 0 1-2 2h-2a2 2 0 0 1-2-2v-1.5C6 16.2 4 13.3 4 10a8 8 0 0 1 8-8z" />
-        <path d="M9 22h6" />
-        <path d="M10 2v1" />
-        <path d="M14 2v1" />
+      <svg {...iconProps}>
+        <path d="M3 3v18h18" />
+        <path d="M7 15l4-4 3 3 5-6" />
       </svg>
     ),
   },
   {
     id: 'exercises',
     label: 'Exercises',
+    description: 'Your most-trained lifts and how they are progressing',
     icon: (
-      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-        <path d="M6.5 6.5h11" />
-        <path d="M6.5 17.5h11" />
-        <path d="M4 6.5a2.5 2.5 0 0 1 0-5h0a2.5 2.5 0 0 1 0 5" />
-        <path d="M20 6.5a2.5 2.5 0 0 0 0-5h0a2.5 2.5 0 0 0 0 5" />
-        <path d="M4 22.5a2.5 2.5 0 0 1 0-5h0a2.5 2.5 0 0 1 0 5" />
-        <path d="M20 22.5a2.5 2.5 0 0 0 0-5h0a2.5 2.5 0 0 0 0 5" />
-        <path d="M12 2v20" />
+      <svg {...iconProps}>
+        <path d="M6 7v10M18 7v10M3 10v4M21 10v4M6 12h12" />
       </svg>
     ),
   },
   {
     id: 'records',
     label: 'Records',
+    description: 'Personal records and lifts that need attention',
     icon: (
-      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-        <path d="M6 9H4.5a2.5 2.5 0 0 1 0-5C6 4 6 7 6 7" />
-        <path d="M18 9h1.5a2.5 2.5 0 0 0 0-5C18 4 18 7 18 7" />
-        <path d="M4 22h16" />
-        <path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20 7 22" />
-        <path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20 17 22" />
-        <path d="M18 2H6v7a6 6 0 0 0 12 0V2Z" />
+      <svg {...iconProps}>
+        <path d="M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0V4z" />
+        <path d="M17 6h3v1a3 3 0 0 1-3 3M7 6H4v1a3 3 0 0 0 3 3" />
+      </svg>
+    ),
+  },
+  {
+    id: 'ai-coach',
+    label: 'Coach',
+    description: 'Suggestions, targets and answers based on your numbers',
+    icon: (
+      <svg {...iconProps}>
+        <path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z" />
       </svg>
     ),
   },
 ]
 
+function initialsFor(name: string) {
+  return (
+    name
+      .split(/[\s._-]/)
+      .map((w) => w[0]?.toUpperCase() || '')
+      .slice(0, 2)
+      .join('') || 'U'
+  )
+}
+
 export default function Sidebar({
   activeTab,
   onTabChange,
-  collapsed,
-  onToggle,
+  username,
+  authType,
+  onSignOut,
 }: {
   activeTab: Tab
   onTabChange: (tab: Tab) => void
-  collapsed: boolean
-  onToggle: () => void
+  username: string
+  authType: string
+  onSignOut: () => void
 }) {
   return (
-    <aside
-      className={`fixed left-0 top-0 z-30 flex h-screen flex-col border-r border-[#1e1e2e] bg-[#0c0c14] transition-all duration-300 ${
-        collapsed ? 'w-[68px]' : 'w-[220px]'
-      }`}
-    >
-      {/* Logo */}
-      <div className="flex h-16 items-center gap-2.5 border-b border-[#1e1e2e] px-4">
-        <div className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-lg bg-[#4f6ef7]">
-          <span className="text-sm font-bold text-white">R</span>
-        </div>
-        {!collapsed && (
-          <span className="text-lg font-bold text-white">RepIQ</span>
-        )}
-        <button
-          onClick={onToggle}
-          className={`ml-auto flex h-6 w-6 items-center justify-center rounded text-[#555] transition-colors hover:bg-[#1e1e2e] hover:text-white ${
-            collapsed ? 'mx-auto ml-0' : ''
-          }`}
-        >
-          <svg
-            width="14"
-            height="14"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="2"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-            className={`transition-transform ${collapsed ? 'rotate-180' : ''}`}
-          >
-            <path d="M15 18l-6-6 6-6" />
-          </svg>
-        </button>
+    <aside className="fixed inset-y-0 left-0 z-30 hidden w-[232px] flex-col border-r border-line bg-canvas lg:flex">
+      <div className="flex h-14 items-center px-5">
+        <Logo />
       </div>
 
-      {/* Navigation */}
-      <nav className="flex-1 space-y-1 px-3 py-4">
+      <nav className="flex-1 space-y-0.5 px-3 py-3" aria-label="Main">
         {TABS.map((tab) => {
-          const isActive = activeTab === tab.id
+          const active = activeTab === tab.id
           return (
             <button
               key={tab.id}
               onClick={() => onTabChange(tab.id)}
-              className={`flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-all ${
-                isActive
-                  ? 'bg-[#4f6ef715] text-[#4f6ef7]'
-                  : 'text-[#888] hover:bg-[#1e1e2e] hover:text-white'
-              }`}
-              title={collapsed ? tab.label : undefined}
+              aria-current={active ? 'page' : undefined}
+              className={cn(
+                'flex w-full items-center gap-2.5 rounded-md px-2.5 py-[7px] text-[13px] font-medium transition-colors',
+                active ? 'bg-raised text-ink' : 'text-muted hover:bg-raised/60 hover:text-ink-2',
+              )}
             >
-              <span className={`flex-shrink-0 ${isActive ? 'text-[#4f6ef7]' : ''}`}>
-                {tab.icon}
-              </span>
-              {!collapsed && <span>{tab.label}</span>}
+              <span className={active ? 'text-accent' : 'text-faint'}>{tab.icon}</span>
+              {tab.label}
             </button>
           )
         })}
       </nav>
 
-      {/* Footer */}
-      <div className="border-t border-[#1e1e2e] px-3 py-3">
-        <a
-          href="https://paypal.me/TaiebBourbia"
-          target="_blank"
-          rel="noopener noreferrer"
-          className={`flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-sm transition-all hover:bg-[#f59e0b15] ${
-            collapsed ? 'justify-center' : ''
-          }`}
-          title={collapsed ? 'Buy me a coffee' : undefined}
+      <div className="border-t border-line p-3">
+        <div className="flex items-center gap-2.5 px-2 py-1.5">
+          <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-raised text-[11px] font-semibold text-ink-2 ring-1 ring-line-strong">
+            {initialsFor(username)}
+          </div>
+          <div className="min-w-0 flex-1">
+            <p className="truncate text-[13px] font-medium text-ink">{username}</p>
+            <p className="text-2xs text-muted">
+              {authType === 'api_key' ? 'Connected with API key' : 'Hevy account'}
+            </p>
+          </div>
+        </div>
+        <button
+          onClick={onSignOut}
+          className="mt-1 w-full rounded-md px-2 py-1.5 text-left text-[13px] text-muted transition-colors hover:bg-raised hover:text-ink"
         >
-          <span className="flex-shrink-0 text-base">☕</span>
-          {!collapsed && (
-            <span className="text-xs font-medium text-[#f59e0b]">Buy me a coffee</span>
-          )}
-        </a>
-        {!collapsed && (
-          <p className="mt-1 text-center text-[10px] text-[#333]">v1.0.0</p>
-        )}
+          Sign out
+        </button>
       </div>
     </aside>
   )

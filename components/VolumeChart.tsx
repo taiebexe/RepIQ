@@ -1,92 +1,69 @@
 'use client'
 
-import {
-  BarChart,
-  Bar,
-  XAxis,
-  YAxis,
-  Tooltip,
-  ResponsiveContainer,
-  CartesianGrid,
-  Legend,
-} from 'recharts'
+import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid } from 'recharts'
 import { WeeklyVolume } from '@/lib/types'
-
-const MUSCLE_COLORS: Record<string, string> = {
-  Chest: '#4f6ef7',
-  Back: '#22c55e',
-  Legs: '#f59e0b',
-  Shoulders: '#8b5cf6',
-  Arms: '#14b8a6',
-  Core: '#ec4899',
-  Other: '#6b7280',
-}
+import { MUSCLE_ORDER, axisProps, colors, cursorFill, gridProps, muscleColor } from '@/lib/theme'
+import { ChartTooltip, Empty } from './ui'
 
 export default function VolumeChart({ data }: { data: WeeklyVolume[] }) {
-  const allGroups = new Set<string>()
+  const present = new Set<string>()
   for (const week of data) {
-    for (const group of Object.keys(week.muscleGroups)) {
-      allGroups.add(group)
+    for (const [group, sets] of Object.entries(week.muscleGroups)) {
+      if (sets > 0) present.add(group)
     }
   }
 
-  const chartData = data.map((week) => ({
-    week: week.weekLabel,
-    ...week.muscleGroups,
-  }))
-
-  const groups = Array.from(allGroups).sort((a, b) => {
-    const order = ['Chest', 'Back', 'Legs', 'Shoulders', 'Arms', 'Core', 'Other']
-    return order.indexOf(a) - order.indexOf(b)
-  })
+  const groups = MUSCLE_ORDER.filter((g) => present.has(g)).concat(
+    Array.from(present).filter((g) => !MUSCLE_ORDER.includes(g)),
+  )
 
   if (groups.length === 0) {
-    return (
-      <div className="flex h-[300px] items-center justify-center text-sm text-[#888]">
-        No volume data available yet
-      </div>
-    )
+    return <Empty height={300}>No sets logged in the last 8 weeks.</Empty>
   }
 
+  const chartData = data.map((week) => ({ week: week.weekLabel, ...week.muscleGroups }))
+
   return (
-    <ResponsiveContainer width="100%" height={300}>
-      <BarChart data={chartData}>
-        <CartesianGrid strokeDasharray="3 3" stroke="#1e1e2e" />
-        <XAxis dataKey="week" stroke="#555" fontSize={11} />
-        <YAxis
-          stroke="#555"
-          fontSize={11}
-          label={{
-            value: 'Sets',
-            angle: -90,
-            position: 'insideLeft',
-            style: { fill: '#555', fontSize: 11 },
-          }}
-        />
-        <Tooltip
-          contentStyle={{
-            backgroundColor: '#111118',
-            border: '1px solid #1e1e2e',
-            borderRadius: '8px',
-            fontSize: '12px',
-          }}
-        />
-        <Legend
-          wrapperStyle={{ fontSize: '11px', paddingTop: '8px' }}
-          iconType="circle"
-          iconSize={8}
-        />
-        {groups.map((group) => (
-          <Bar
-            key={group}
-            dataKey={group}
-            stackId="volume"
-            fill={MUSCLE_COLORS[group] || '#6b7280'}
-            name={group}
-            radius={group === groups[groups.length - 1] ? [2, 2, 0, 0] : undefined}
-          />
+    <div>
+      <ul className="flex flex-wrap gap-x-4 gap-y-1.5">
+        {groups.map((g) => (
+          <li key={g} className="flex items-center gap-1.5 text-xs text-ink-2">
+            <span className="h-2 w-2 rounded-[2px]" style={{ backgroundColor: muscleColor(g) }} />
+            {g}
+          </li>
         ))}
-      </BarChart>
-    </ResponsiveContainer>
+      </ul>
+
+      <div className="mt-4 -ml-2">
+        <ResponsiveContainer width="100%" height={268}>
+          <BarChart data={chartData} margin={{ top: 8, right: 8, bottom: 0, left: 0 }} barCategoryGap="24%">
+            <CartesianGrid {...gridProps} />
+            <XAxis dataKey="week" {...axisProps} />
+            <YAxis {...axisProps} width={36} allowDecimals={false} />
+            <Tooltip
+              cursor={cursorFill}
+              content={
+                <ChartTooltip
+                  labelFormatter={(l) => `Week of ${l}`}
+                  valueFormatter={(v) => `${v} sets`}
+                />
+              }
+            />
+            {groups.map((group) => (
+              <Bar
+                key={group}
+                dataKey={group}
+                stackId="sets"
+                fill={muscleColor(group)}
+                stroke={colors.surface}
+                strokeWidth={1}
+                name={group}
+                maxBarSize={44}
+              />
+            ))}
+          </BarChart>
+        </ResponsiveContainer>
+      </div>
+    </div>
   )
 }

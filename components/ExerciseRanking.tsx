@@ -1,86 +1,61 @@
 'use client'
 
 import { ExerciseRank } from '@/lib/types'
+import { muscleColor } from '@/lib/theme'
+import { formatNumber } from '@/lib/format'
+import { Empty } from './ui'
 
-const TREND_ICON = {
-  up: { symbol: '\u2191', color: '#22c55e' },
-  down: { symbol: '\u2193', color: '#ef4444' },
-  stable: { symbol: '~', color: '#888' },
-}
-
-const GROUP_COLORS: Record<string, string> = {
-  Chest: '#4f6ef7',
-  Back: '#22c55e',
-  Legs: '#f59e0b',
-  Shoulders: '#8b5cf6',
-  Arms: '#14b8a6',
-  Core: '#ec4899',
-  Other: '#6b7280',
+const TREND = {
+  up: { arrow: '↑', label: 'Rising', className: 'text-positive' },
+  down: { arrow: '↓', label: 'Falling', className: 'text-negative' },
+  stable: { arrow: '→', label: 'Steady', className: 'text-muted' },
 }
 
 export default function ExerciseRanking({ data }: { data: ExerciseRank[] }) {
   if (data.length === 0) {
     return (
-      <div className="rounded-xl border border-[#1e1e2e] bg-[#111118] p-6 text-center text-sm text-[#888]">
-        No exercise data available
+      <div className="px-5 pb-4">
+        <Empty>No exercises logged yet.</Empty>
       </div>
     )
   }
 
   return (
     <div className="overflow-x-auto">
-      <table className="w-full text-left text-sm">
+      <table className="w-full min-w-[560px] text-left text-[13px]">
         <thead>
-          <tr className="border-b border-[#1e1e2e] text-[11px] uppercase tracking-wider text-[#666]">
-            <th className="pb-3 pr-4">#</th>
-            <th className="pb-3 pr-4">Exercise</th>
-            <th className="pb-3 pr-4 text-right">Sessions</th>
-            <th className="hidden pb-3 pr-4 text-right md:table-cell">Volume</th>
-            <th className="pb-3 pr-4 text-right">Best 1RM</th>
-            <th className="pb-3 text-right">Trend</th>
+          <tr className="border-y border-line text-xs text-muted">
+            <th scope="col" className="w-10 py-2.5 pl-5 pr-2 font-medium">#</th>
+            <th scope="col" className="py-2.5 pr-4 font-medium">Exercise</th>
+            <th scope="col" className="py-2.5 pr-4 text-right font-medium">Sessions</th>
+            <th scope="col" className="py-2.5 pr-4 text-right font-medium">Volume</th>
+            <th scope="col" className="py-2.5 pr-4 text-right font-medium">Best est. 1RM</th>
+            <th scope="col" className="py-2.5 pr-5 text-right font-medium">Trend</th>
           </tr>
         </thead>
-        <tbody>
+        <tbody className="tnum">
           {data.map((ex, i) => {
-            const trend = TREND_ICON[ex.trend]
+            const trend = TREND[ex.trend]
             return (
-              <tr
-                key={ex.title}
-                className="border-b border-[#1e1e2e]/50 transition-colors hover:bg-[#1e1e2e]/30"
-              >
-                <td className="py-3 pr-4 text-xs text-[#555]">{i + 1}</td>
+              <tr key={ex.title} className="border-b border-line/60 last:border-0 hover:bg-raised/40">
+                <td className="py-3 pl-5 pr-2 text-faint">{i + 1}</td>
                 <td className="py-3 pr-4">
-                  <div className="flex items-center gap-2">
-                    <div
-                      className="h-2 w-2 rounded-full"
-                      style={{
-                        backgroundColor: GROUP_COLORS[ex.muscleGroup] || '#6b7280',
-                      }}
-                    />
-                    <div>
-                      <p className="text-sm font-medium text-white">{ex.title}</p>
-                      <p className="text-[10px] text-[#888]">{ex.muscleGroup}</p>
-                    </div>
-                  </div>
+                  <p className="font-medium text-ink">{ex.title}</p>
+                  <p className="mt-0.5 flex items-center gap-1.5 text-xs text-muted">
+                    <span className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: muscleColor(ex.muscleGroup) }} />
+                    {ex.muscleGroup}
+                  </p>
                 </td>
-                <td className="py-3 pr-4 text-right text-sm text-[#ccc]">
-                  {ex.sessions}
+                <td className="py-3 pr-4 text-right text-ink-2">{ex.sessions}</td>
+                <td className="py-3 pr-4 text-right text-ink-2">
+                  {ex.totalVolume > 0 ? `${formatNumber(Math.round(ex.totalVolume / 100) / 10)} t` : '—'}
                 </td>
-                <td className="hidden py-3 pr-4 text-right text-sm text-[#ccc] md:table-cell">
-                  {ex.totalVolume > 0
-                    ? `${(ex.totalVolume / 1000).toFixed(1)}t`
-                    : '-'}
+                <td className="py-3 pr-4 text-right font-medium text-ink">
+                  {ex.best1RM > 0 ? `${ex.best1RM} kg` : '—'}
                 </td>
-                <td className="py-3 pr-4 text-right text-sm font-medium text-white">
-                  {ex.best1RM > 0 ? `${ex.best1RM}kg` : '-'}
-                </td>
-                <td className="py-3 text-right">
-                  <span
-                    className="text-sm font-semibold"
-                    style={{ color: trend.color }}
-                  >
-                    {trend.symbol}
-                  </span>
+                <td className={`py-3 pr-5 text-right ${trend.className}`}>
+                  <span aria-hidden="true" className="mr-1">{trend.arrow}</span>
+                  {trend.label}
                 </td>
               </tr>
             )

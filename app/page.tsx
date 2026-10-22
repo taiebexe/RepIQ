@@ -1,9 +1,13 @@
 'use client'
 
-import { useState, useEffect } from 'react'
+import { useState, useEffect, FormEvent } from 'react'
 import { useRouter } from 'next/navigation'
+import { Button, Logo, SegmentedControl, Spinner } from '@/components/ui'
 
 type LoginTab = 'credentials' | 'api_key'
+
+const GITHUB_URL = 'https://github.com/taiebexe/RepIQ'
+const SUPPORT_URL = 'https://paypal.me/TaiebBourbia'
 
 export default function Home() {
   const router = useRouter()
@@ -13,7 +17,6 @@ export default function Home() {
   const [apiKey, setApiKey] = useState('')
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
-  const [loadingMsg, setLoadingMsg] = useState('')
 
   useEffect(() => {
     const auth = sessionStorage.getItem('hevy_auth')
@@ -22,13 +25,12 @@ export default function Home() {
 
   async function handleCredentialsLogin() {
     if (!email.trim() || !password.trim()) {
-      setError('Please enter your email/username and password')
+      setError('Enter your email or username and password.')
       return
     }
 
     setLoading(true)
     setError('')
-    setLoadingMsg('Logging in to Hevy...')
 
     try {
       const res = await fetch('/api/hevy/login', {
@@ -43,7 +45,7 @@ export default function Home() {
       const data = await res.json()
 
       if (!res.ok) {
-        setError(data.error || 'Login failed')
+        setError(data.error || 'Sign in failed.')
         setLoading(false)
         return
       }
@@ -60,20 +62,19 @@ export default function Home() {
 
       router.push('/dashboard')
     } catch {
-      setError('Connection failed. Please try again.')
+      setError('Could not reach the server. Try again.')
       setLoading(false)
     }
   }
 
   async function handleApiKeyLogin() {
     if (!apiKey.trim()) {
-      setError('Please enter your API key')
+      setError('Enter your API key.')
       return
     }
 
     setLoading(true)
     setError('')
-    setLoadingMsg('Validating API key...')
 
     try {
       const res = await fetch('/api/hevy/validate', {
@@ -94,162 +95,223 @@ export default function Home() {
         )
         router.push('/dashboard')
       } else {
-        setError(data.error || 'Invalid API key')
+        setError(data.error || 'That API key was not accepted.')
         setLoading(false)
       }
     } catch {
-      setError('Connection failed. Please try again.')
+      setError('Could not reach the server. Try again.')
       setLoading(false)
     }
   }
 
+  function onSubmit(e: FormEvent) {
+    e.preventDefault()
+    if (loading) return
+    if (tab === 'credentials') handleCredentialsLogin()
+    else handleApiKeyLogin()
+  }
+
   return (
-    <div className="flex min-h-screen items-center justify-center bg-[#0a0a0f] px-4">
-      <div className="w-full max-w-md">
-        {/* Logo + tagline */}
-        <div className="mb-8 text-center">
-          <h1 className="text-4xl font-bold text-[#4f6ef7]">RepIQ</h1>
-          <p className="mt-2 text-[#888]">
-            AI-powered analytics for your Hevy data
+    <div className="flex min-h-screen flex-col">
+      <header className="mx-auto flex w-full max-w-6xl items-center justify-between px-6 py-5">
+        <Logo />
+        <a
+          href={GITHUB_URL}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="text-[13px] text-muted transition-colors hover:text-ink"
+        >
+          GitHub
+        </a>
+      </header>
+
+      <main className="mx-auto grid w-full max-w-6xl flex-1 content-center gap-10 px-6 py-10 lg:grid-cols-[1fr_400px] lg:gap-x-20 lg:gap-y-0">
+        {/* Intro */}
+        <div className="max-w-xl lg:self-end">
+          <h1 className="text-[2.5rem] font-semibold leading-[1.1] tracking-[-0.03em] text-ink sm:text-5xl">
+            See what your training history is telling you.
+          </h1>
+          <p className="mt-5 text-base leading-relaxed text-muted">
+            RepIQ reads your Hevy workouts and turns them into clear numbers: volume by
+            muscle group, estimated one-rep maxes, plateaus, and personal records — across
+            every session you&apos;ve logged.
           </p>
         </div>
 
-        {/* Login card */}
-        <div className="rounded-2xl border border-[#1e1e2e] bg-[#111118] overflow-hidden">
-          {/* Tabs */}
-          <div className="flex border-b border-[#1e1e2e]">
-            <button
-              onClick={() => { setTab('credentials'); setError('') }}
-              className={`flex-1 px-4 py-3.5 text-sm font-medium transition-colors ${
-                tab === 'credentials'
-                  ? 'bg-[#0a0a0f] text-white border-b-2 border-[#4f6ef7]'
-                  : 'text-[#888] hover:text-white'
-              }`}
-            >
-              Hevy Login
-            </button>
-            <button
-              onClick={() => { setTab('api_key'); setError('') }}
-              className={`flex-1 px-4 py-3.5 text-sm font-medium transition-colors ${
-                tab === 'api_key'
-                  ? 'bg-[#0a0a0f] text-white border-b-2 border-[#4f6ef7]'
-                  : 'text-[#888] hover:text-white'
-              }`}
-            >
-              API Key
-            </button>
-          </div>
+        {/* Sign in — sits beside the intro on desktop, right after the headline on mobile */}
+        <div className="w-full lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:self-center">
+          <div className="rounded-lg border border-line bg-surface p-6 shadow-2xl shadow-black/30">
+            <h2 className="text-base font-semibold text-ink">Connect your Hevy account</h2>
+            <p className="mt-1 text-[13px] text-muted">
+              No Hevy Pro membership required.
+            </p>
 
-          <div className="p-6">
-            {tab === 'credentials' ? (
-              <div className="space-y-4">
+            <SegmentedControl
+              className="mt-5 flex w-full"
+              value={tab}
+              onChange={(v) => {
+                setTab(v)
+                setError('')
+              }}
+              options={[
+                { value: 'credentials', label: 'Hevy login' },
+                { value: 'api_key', label: 'API key' },
+              ]}
+            />
+
+            <form onSubmit={onSubmit} className="mt-5 space-y-4" noValidate>
+              {tab === 'credentials' ? (
+                <>
+                  <div>
+                    <label htmlFor="email" className="label">
+                      Email or username
+                    </label>
+                    <input
+                      id="email"
+                      type="text"
+                      autoComplete="username"
+                      autoCapitalize="none"
+                      spellCheck={false}
+                      value={email}
+                      onChange={(e) => setEmail(e.target.value)}
+                      className="input"
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor="password" className="label">
+                      Password
+                    </label>
+                    <input
+                      id="password"
+                      type="password"
+                      autoComplete="current-password"
+                      value={password}
+                      onChange={(e) => setPassword(e.target.value)}
+                      className="input"
+                    />
+                  </div>
+                </>
+              ) : (
                 <div>
-                  <p className="mb-4 text-sm text-[#888]">
-                    Log in with your Hevy account for full access — no PRO
-                    membership required.
-                  </p>
-                </div>
-                <div>
-                  <label className="mb-1.5 block text-xs font-medium text-[#888]">
-                    Email or Username
+                  <label htmlFor="apikey" className="label">
+                    API key
                   </label>
                   <input
-                    type="text"
-                    placeholder="you@email.com"
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    onKeyDown={(e) => e.key === 'Enter' && handleCredentialsLogin()}
-                    className="w-full rounded-lg border border-[#1e1e2e] bg-[#0a0a0f] px-4 py-3 text-sm text-white placeholder-[#555] outline-none focus:border-[#4f6ef7]"
-                  />
-                </div>
-                <div>
-                  <label className="mb-1.5 block text-xs font-medium text-[#888]">
-                    Password
-                  </label>
-                  <input
+                    id="apikey"
                     type="password"
-                    placeholder="••••••••"
-                    value={password}
-                    onChange={(e) => setPassword(e.target.value)}
-                    onKeyDown={(e) => e.key === 'Enter' && handleCredentialsLogin()}
-                    className="w-full rounded-lg border border-[#1e1e2e] bg-[#0a0a0f] px-4 py-3 text-sm text-white placeholder-[#555] outline-none focus:border-[#4f6ef7]"
-                  />
-                </div>
-
-                {error && <p className="text-sm text-red-400">{error}</p>}
-
-                <button
-                  onClick={handleCredentialsLogin}
-                  disabled={loading}
-                  className="w-full rounded-lg bg-[#4f6ef7] px-4 py-3 text-sm font-medium text-white transition-colors hover:bg-[#3d5bd9] disabled:opacity-50"
-                >
-                  {loading ? loadingMsg : 'Log in & Analyze'}
-                </button>
-
-                <div className="flex items-center gap-2 rounded-lg bg-[#0a0a0f] p-3">
-                  <svg className="h-4 w-4 shrink-0 text-[#22c55e]" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-                    <path strokeLinecap="round" strokeLinejoin="round" d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" />
-                  </svg>
-                  <p className="text-xs text-[#888]">
-                    Your credentials are sent directly to Hevy&apos;s servers. We never store them.
-                  </p>
-                </div>
-              </div>
-            ) : (
-              <div className="space-y-4">
-                <p className="mb-4 text-sm text-[#888]">
-                  Use your Hevy PRO API key. Some features may be limited.
-                </p>
-                <div>
-                  <label className="mb-1.5 block text-xs font-medium text-[#888]">
-                    API Key
-                  </label>
-                  <input
-                    type="password"
-                    placeholder="sk_live_..."
+                    autoComplete="off"
+                    spellCheck={false}
                     value={apiKey}
                     onChange={(e) => setApiKey(e.target.value)}
-                    onKeyDown={(e) => e.key === 'Enter' && handleApiKeyLogin()}
-                    className="w-full rounded-lg border border-[#1e1e2e] bg-[#0a0a0f] px-4 py-3 text-sm text-white placeholder-[#555] outline-none focus:border-[#4f6ef7]"
+                    className="input font-mono text-[13px]"
                   />
+                  <p className="mt-2 text-xs leading-relaxed text-muted">
+                    Requires Hevy Pro. Get your key at{' '}
+                    <a
+                      href="https://hevy.com/settings?developer"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="text-ink-2 underline decoration-line-strong underline-offset-2 hover:text-ink"
+                    >
+                      hevy.com/settings?developer
+                    </a>
+                    . Some charts have less detail with an API key.
+                  </p>
                 </div>
+              )}
 
-                {error && <p className="text-sm text-red-400">{error}</p>}
-
-                <button
-                  onClick={handleApiKeyLogin}
-                  disabled={loading}
-                  className="w-full rounded-lg bg-[#4f6ef7] px-4 py-3 text-sm font-medium text-white transition-colors hover:bg-[#3d5bd9] disabled:opacity-50"
-                >
-                  {loading ? loadingMsg : 'Connect & Analyze'}
-                </button>
-
-                <p className="text-center text-xs text-[#555]">
-                  Get your key at{' '}
-                  <span className="text-[#4f6ef7]">hevy.com/settings?developer</span>
-                  {' '}(requires Hevy Pro)
+              {error && (
+                <p role="alert" className="rounded-md border border-negative/30 bg-negative/10 px-3 py-2 text-[13px] text-negative">
+                  {error}
                 </p>
-              </div>
-            )}
+              )}
+
+              <Button type="submit" disabled={loading} className="w-full py-2.5">
+                {loading && <Spinner className="h-3.5 w-3.5" />}
+                {loading
+                  ? tab === 'credentials'
+                    ? 'Signing in…'
+                    : 'Checking key…'
+                  : 'Continue'}
+              </Button>
+            </form>
+
+            <p className="mt-5 border-t border-line pt-4 text-xs leading-relaxed text-muted">
+              Your credentials go straight to Hevy and are never stored. Your session lives in
+              this browser tab and is cleared when you close it.
+            </p>
           </div>
         </div>
 
-        <p className="mt-4 text-center text-xs text-[#555]">
-          Your data stays in your browser. Nothing is stored on our servers.
-        </p>
+        <div className="max-w-xl lg:self-start">
+          <dl className="grid gap-x-8 gap-y-6 sm:grid-cols-3 lg:mt-10">
+            <div>
+              <dt className="text-sm font-medium text-ink">Full history</dt>
+              <dd className="mt-1 text-[13px] leading-relaxed text-muted">
+                Every workout since your first session, not just the last 30 days.
+              </dd>
+            </div>
+            <div>
+              <dt className="text-sm font-medium text-ink">Strength trends</dt>
+              <dd className="mt-1 text-[13px] leading-relaxed text-muted">
+                Estimated 1RM per lift, with stalls and declines flagged early.
+              </dd>
+            </div>
+            <div>
+              <dt className="text-sm font-medium text-ink">Coaching notes</dt>
+              <dd className="mt-1 text-[13px] leading-relaxed text-muted">
+                Optional written suggestions and 8-week targets based on your numbers.
+              </dd>
+            </div>
+          </dl>
 
-        <div className="mt-4 flex justify-center">
-          <a
-            href="https://paypal.me/TaiebBourbia"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="flex items-center gap-2 rounded-full border border-[#f59e0b30] bg-[#f59e0b08] px-4 py-2 text-xs font-medium text-[#f59e0b] transition-all hover:border-[#f59e0b50] hover:bg-[#f59e0b15]"
-          >
-            <span>☕</span>
-            <span>Buy me a coffee</span>
+          <SamplePreview />
+        </div>
+      </main>
+
+      <footer className="mx-auto flex w-full max-w-6xl flex-col gap-2 px-6 py-6 text-xs text-faint sm:flex-row sm:items-center sm:justify-between">
+        <p>RepIQ is an independent project and is not affiliated with Hevy.</p>
+        <div className="flex gap-5">
+          <a href={GITHUB_URL} target="_blank" rel="noopener noreferrer" className="hover:text-ink-2">
+            Source code
+          </a>
+          <a href={SUPPORT_URL} target="_blank" rel="noopener noreferrer" className="hover:text-ink-2">
+            Support the project
           </a>
         </div>
+      </footer>
+    </div>
+  )
+}
+
+/** Static example of the kind of numbers the dashboard shows. */
+function SamplePreview() {
+  const points = [92, 92, 94, 93, 96, 97, 97, 99, 100, 99, 102, 104]
+  const min = 90
+  const max = 106
+  const w = 280
+  const h = 64
+  const path = points
+    .map((p, i) => {
+      const x = (i / (points.length - 1)) * w
+      const y = h - ((p - min) / (max - min)) * h
+      return `${i === 0 ? 'M' : 'L'}${x.toFixed(1)},${y.toFixed(1)}`
+    })
+    .join(' ')
+
+  return (
+    <div className="mt-10 hidden max-w-md rounded-lg border border-line bg-surface/60 p-5 sm:block" aria-hidden="true">
+      <div className="flex items-baseline justify-between">
+        <p className="text-[13px] text-muted">Bench Press (Barbell) · est. 1RM</p>
+        <p className="text-xs text-faint">Example</p>
       </div>
+      <div className="mt-2 flex items-baseline gap-3">
+        <p className="text-3xl font-semibold tracking-tight text-ink">104 kg</p>
+        <p className="text-[13px] font-medium text-positive">+13% in 12 weeks</p>
+      </div>
+      <svg viewBox={`0 0 ${w} ${h}`} className="mt-4 h-16 w-full" preserveAspectRatio="none">
+        <path d={path} fill="none" stroke="#e8642c" strokeWidth="2" vectorEffect="non-scaling-stroke" strokeLinejoin="round" strokeLinecap="round" />
+      </svg>
     </div>
   )
 }

@@ -1,75 +1,46 @@
 'use client'
 
 import { PlateauSignal } from '@/lib/types'
+import { formatShortDate } from '@/lib/format'
 
-const TREND_CONFIG = {
-  plateau: { color: '#f59e0b', bg: '#f59e0b15', label: 'Plateaued', icon: '~' },
-  declining: { color: '#ef4444', bg: '#ef444415', label: 'Declining', icon: '\u2193' },
-  gaining: { color: '#22c55e', bg: '#22c55e15', label: 'Gaining', icon: '\u2191' },
+const TREND = {
+  plateau: { label: 'Stalled', arrow: '→', className: 'text-caution' },
+  declining: { label: 'Declining', arrow: '↓', className: 'text-negative' },
+  gaining: { label: 'Rising', arrow: '↑', className: 'text-positive' },
 }
 
-export default function PlateauSection({
-  plateaus,
-}: {
-  plateaus: PlateauSignal[]
-}) {
+export default function PlateauSection({ plateaus }: { plateaus: PlateauSignal[] }) {
   if (plateaus.length === 0) {
     return (
-      <div className="rounded-xl border border-[#1e1e2e] bg-[#111118] p-6">
-        <div className="flex items-center gap-3">
-          <div className="flex h-10 w-10 items-center justify-center rounded-full bg-[#22c55e15]">
-            <svg
-              className="h-5 w-5 text-[#22c55e]"
-              fill="none"
-              viewBox="0 0 24 24"
-              stroke="currentColor"
-              strokeWidth={2}
-            >
-              <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
-            </svg>
-          </div>
-          <div>
-            <p className="text-sm font-semibold text-white">All clear</p>
-            <p className="text-xs text-[#888]">
-              No plateau or decline signals detected. Your lifts are progressing well.
-            </p>
-          </div>
-        </div>
+      <div className="px-5 pb-4">
+        <p className="text-[13px] font-medium text-ink">Nothing to flag</p>
+        <p className="mt-1 text-[13px] text-muted">
+          None of your main lifts have stalled or dropped over their last five sessions.
+        </p>
       </div>
     )
   }
 
   return (
-    <div className="space-y-3">
+    <ul className="divide-y divide-line border-t border-line">
       {plateaus.map((p) => {
-        const config = TREND_CONFIG[p.trend] || TREND_CONFIG.plateau
+        const trend = TREND[p.trend] || TREND.plateau
         return (
-          <div
-            key={p.exercise}
-            className="rounded-xl border border-[#1e1e2e] bg-[#111118] p-5 transition-colors hover:border-[#2e2e3e]"
-          >
-            <div className="flex items-start justify-between">
-              <div>
-                <p className="text-sm font-semibold text-white">{p.exercise}</p>
-                <p className="mt-1 text-xs text-[#888]">
-                  Stalled for {p.sessionsStalled} sessions — last PR was{' '}
-                  {p.lastPRWeightKg}kg on{' '}
-                  {new Date(p.lastPRDate).toLocaleDateString('en-US', {
-                    month: 'short',
-                    day: 'numeric',
-                  })}
-                </p>
-              </div>
-              <span
-                className="flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold"
-                style={{ color: config.color, backgroundColor: config.bg }}
-              >
-                {config.icon} {config.label}
-              </span>
+          <li key={p.exercise} className="flex items-start justify-between gap-4 px-5 py-3.5">
+            <div className="min-w-0">
+              <p className="text-[13px] font-medium text-ink">{p.exercise}</p>
+              <p className="mt-0.5 text-xs text-muted">
+                No meaningful gain in {p.sessionsStalled} sessions · best was {p.lastPRWeightKg} kg on{' '}
+                {formatShortDate(p.lastPRDate)}
+              </p>
             </div>
-          </div>
+            <span className={`shrink-0 text-xs font-medium ${trend.className}`}>
+              <span aria-hidden="true" className="mr-1">{trend.arrow}</span>
+              {trend.label}
+            </span>
+          </li>
         )
       })}
-    </div>
+    </ul>
   )
 }

@@ -2,19 +2,7 @@
 
 import { useState } from 'react'
 import { StrengthGoal } from '@/lib/types'
-
-function GoalSkeleton() {
-  return (
-    <div className="animate-pulse space-y-3">
-      {[1, 2, 3].map((i) => (
-        <div key={i} className="rounded-lg bg-[#1a1a2e] p-4">
-          <div className="mb-2 h-4 w-1/3 rounded bg-[#2a2a3e]" />
-          <div className="h-3 w-full rounded bg-[#2a2a3e]" />
-        </div>
-      ))}
-    </div>
-  )
-}
+import { Button, Skeleton } from './ui'
 
 export default function GoalGenerator({
   aiContext,
@@ -42,96 +30,80 @@ export default function GoalGenerator({
       if (data.error) throw new Error(data.error)
       setGoals(data.goals || [])
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to generate goals')
+      setError(err instanceof Error ? err.message : 'Could not create targets.')
     } finally {
       setLoading(false)
     }
   }
 
-  if (!goals && !loading) {
+  if (loading) {
     return (
-      <div className="flex flex-col items-center gap-3 py-6">
-        <p className="text-sm text-[#888]">
-          AI will analyze your progression and set realistic 8-week targets
-        </p>
-        <button
-          onClick={generate}
-          className="rounded-lg bg-[#4f6ef7] px-5 py-2.5 text-sm font-medium text-white transition-colors hover:bg-[#3d5ce5]"
-        >
-          Generate Goals
-        </button>
+      <div className="space-y-4">
+        {[1, 2, 3].map((i) => (
+          <div key={i}>
+            <Skeleton className="h-4 w-1/3" />
+            <Skeleton className="mt-2.5 h-1.5 w-full" />
+            <Skeleton className="mt-2.5 h-3 w-2/3" />
+          </div>
+        ))}
       </div>
     )
   }
-
-  if (loading) return <GoalSkeleton />
 
   if (error) {
     return (
-      <div className="py-4 text-center">
-        <p className="mb-2 text-sm text-red-400">{error}</p>
-        <button
-          onClick={generate}
-          className="text-sm text-[#4f6ef7] hover:underline"
-        >
+      <div>
+        <p className="text-[13px] text-negative">{error}</p>
+        <Button variant="secondary" onClick={generate} className="mt-3">
           Try again
-        </button>
+        </Button>
       </div>
     )
   }
 
-  if (!goals || goals.length === 0) {
+  if (!goals) {
     return (
-      <p className="py-4 text-center text-sm text-[#888]">
-        No goals generated. Try logging more workouts first.
-      </p>
+      <div>
+        <p className="text-[13px] leading-relaxed text-muted">
+          Get a target for each of your main lifts, based on how fast they have been moving.
+        </p>
+        <Button onClick={generate} className="mt-4">
+          Create targets
+        </Button>
+      </div>
     )
   }
 
+  if (goals.length === 0) {
+    return <p className="text-[13px] text-muted">Not enough data yet. Log a few more sessions of your main lifts.</p>
+  }
+
   return (
-    <div className="space-y-3">
-      {goals.map((goal, i) => {
-        const increase = goal.target1RM - goal.current1RM
-        const pct = ((increase / goal.current1RM) * 100).toFixed(1)
-        return (
-          <div key={i} className="rounded-lg border border-[#1e1e2e] bg-[#0d0d15] p-4">
-            <div className="mb-2 flex items-center justify-between">
-              <span className="font-medium text-white">{goal.exercise}</span>
-              <span className="rounded-full bg-[#22c55e15] px-2 py-0.5 text-xs font-semibold text-[#22c55e]">
-                +{pct}%
-              </span>
-            </div>
-            <div className="mb-2 flex items-center gap-4 text-sm">
-              <div>
-                <span className="text-[#888]">Now: </span>
-                <span className="font-semibold text-white">{goal.current1RM}kg</span>
+    <div>
+      <ul className="divide-y divide-line">
+        {goals.map((goal, i) => {
+          const pct = goal.current1RM > 0 ? ((goal.target1RM - goal.current1RM) / goal.current1RM) * 100 : 0
+          const progress = goal.target1RM > 0 ? Math.min((goal.current1RM / goal.target1RM) * 100, 100) : 0
+          return (
+            <li key={i} className="py-4 first:pt-0">
+              <div className="flex items-baseline justify-between gap-4">
+                <p className="text-[13px] font-medium text-ink">{goal.exercise}</p>
+                <p className="tnum shrink-0 text-[13px] text-muted">
+                  {goal.current1RM} → <span className="font-semibold text-ink">{goal.target1RM} kg</span>
+                  <span className="ml-2 text-xs text-positive">+{pct.toFixed(1)}%</span>
+                </p>
               </div>
-              <svg width="16" height="8" className="text-[#555]">
-                <path d="M0 4 L12 4 M10 1 L14 4 L10 7" stroke="currentColor" fill="none" strokeWidth="1.5" />
-              </svg>
-              <div>
-                <span className="text-[#888]">Target: </span>
-                <span className="font-semibold text-[#4f6ef7]">{goal.target1RM}kg</span>
+              <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-raised">
+                <div className="h-full rounded-full bg-accent" style={{ width: `${progress}%` }} />
               </div>
-              <span className="text-xs text-[#555]">{goal.timeframeWeeks}w</span>
-            </div>
-            {/* Progress bar */}
-            <div className="mb-2 h-1.5 w-full overflow-hidden rounded-full bg-[#1a1a2e]">
-              <div
-                className="h-full rounded-full bg-gradient-to-r from-[#4f6ef7] to-[#22c55e]"
-                style={{ width: '0%' }}
-              />
-            </div>
-            <p className="text-xs text-[#888]">{goal.weeklyPlan}</p>
-          </div>
-        )
-      })}
-      <button
-        onClick={generate}
-        className="w-full rounded-lg border border-[#1e1e2e] py-2 text-xs text-[#888] transition-colors hover:border-[#4f6ef7] hover:text-[#4f6ef7]"
-      >
-        Regenerate goals
-      </button>
+              <p className="mt-2 text-xs leading-relaxed text-muted">{goal.weeklyPlan}</p>
+            </li>
+          )
+        })}
+      </ul>
+      <Button variant="ghost" onClick={generate} className="-ml-3 mt-1">
+        Regenerate
+      </Button>
     </div>
   )
 }

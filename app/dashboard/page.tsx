@@ -3,6 +3,8 @@
 import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { DashboardData, AIInsight, AuthSession } from '@/lib/types'
+import { formatNumber, formatVolume } from '@/lib/format'
+import { Button, Card, Logo } from '@/components/ui'
 import LoadingOverlay from '@/components/LoadingOverlay'
 import StatCard from '@/components/StatCard'
 import InsightCard, { InsightSkeleton } from '@/components/InsightCard'
@@ -11,7 +13,6 @@ import VolumeChart from '@/components/VolumeChart'
 import FrequencyGrid from '@/components/FrequencyGrid'
 import PlateauSection from '@/components/PlateauSection'
 import MuscleDistribution from '@/components/MuscleDistribution'
-import MuscleRadar from '@/components/MuscleRadar'
 import DurationTrend from '@/components/DurationTrend'
 import VolumeTrend from '@/components/VolumeTrend'
 import RepRangeChart from '@/components/RepRangeChart'
@@ -24,46 +25,18 @@ import NutritionHints from '@/components/NutritionHints'
 import Sidebar, { Tab } from '@/components/Sidebar'
 import TopBar from '@/components/TopBar'
 
-function formatVolume(kg: number): string {
-  if (kg >= 1000) return `${(kg / 1000).toFixed(1)}t`
-  return `${kg.toLocaleString('en-US')} kg`
-}
-
-function SectionCard({
-  title,
-  subtitle,
-  children,
-}: {
-  title: string
-  subtitle?: string
-  children: React.ReactNode
-}) {
-  return (
-    <section>
-      <h2 className="mb-4 text-lg font-semibold text-white">
-        {title}
-        {subtitle && (
-          <span className="ml-2 text-sm font-normal text-[#888]">{subtitle}</span>
-        )}
-      </h2>
-      <div className="rounded-xl border border-[#1e1e2e] bg-[#111118] p-5">
-        {children}
-      </div>
-    </section>
-  )
-}
+const SUPPORT_URL = 'https://paypal.me/TaiebBourbia'
+const GITHUB_URL = 'https://github.com/taiebexe/RepIQ'
 
 export default function Dashboard() {
   const router = useRouter()
   const [data, setData] = useState<DashboardData | null>(null)
   const [insights, setInsights] = useState<AIInsight[] | null>(null)
   const [loading, setLoading] = useState(true)
-  const [loadingMsg, setLoadingMsg] = useState('Fetching your Hevy data...')
   const [error, setError] = useState('')
   const [authType, setAuthType] = useState<string>('')
   const [username, setUsername] = useState<string>('')
   const [activeTab, setActiveTab] = useState<Tab>('dashboard')
-  const [sidebarCollapsed, setSidebarCollapsed] = useState(false)
 
   useEffect(() => {
     const authStr = sessionStorage.getItem('hevy_auth')
@@ -74,14 +47,12 @@ export default function Dashboard() {
 
     const auth: AuthSession = JSON.parse(authStr)
     setAuthType(auth.type)
-    setUsername(auth.username || 'User')
+    setUsername(auth.username || 'Athlete')
 
     const body =
       auth.type === 'credentials'
         ? { authType: 'credentials', accessToken: auth.accessToken, username: auth.username }
         : { authType: 'api_key', apiKey: auth.apiKey }
-
-    setLoadingMsg('Fetching your workouts...')
 
     fetch('/api/hevy/workouts', {
       method: 'POST',
@@ -89,7 +60,7 @@ export default function Dashboard() {
       body: JSON.stringify(body),
     })
       .then((res) => {
-        if (!res.ok) throw new Error('Failed to fetch workouts')
+        if (!res.ok) throw new Error('We couldn’t load your workouts from Hevy.')
         return res.json()
       })
       .then((dashData: DashboardData) => {
@@ -105,7 +76,7 @@ export default function Dashboard() {
           }),
         })
           .then((res) => res.json())
-          .then((d) => setInsights(d.insights))
+          .then((d) => setInsights(d.insights || []))
           .catch(() => setInsights([]))
       })
       .catch((err) => {
@@ -114,24 +85,30 @@ export default function Dashboard() {
       })
   }, [router])
 
-  function handleDisconnect() {
+  function changeTab(tab: Tab) {
+    setActiveTab(tab)
+    window.scrollTo({ top: 0 })
+  }
+
+  function handleSignOut() {
     sessionStorage.removeItem('hevy_auth')
     router.push('/')
   }
 
-  if (loading) return <LoadingOverlay message={loadingMsg} />
+  if (loading) return <LoadingOverlay message="Loading your workouts" />
 
   if (error) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-[#0a0a0f]">
-        <div className="max-w-sm text-center">
-          <p className="mb-4 text-sm text-red-400">{error}</p>
-          <button
-            onClick={handleDisconnect}
-            className="rounded-lg bg-[#1e1e2e] px-4 py-2 text-sm text-white hover:bg-[#2e2e3e]"
-          >
-            Go back
-          </button>
+      <div className="flex min-h-screen flex-col items-center justify-center px-6">
+        <Logo className="mb-8" />
+        <div className="w-full max-w-sm rounded-lg border border-line bg-surface p-6 text-center">
+          <p className="text-sm font-medium text-ink">Something went wrong</p>
+          <p className="mt-1.5 text-[13px] text-muted">
+            {error} Your session may have expired — sign in again to retry.
+          </p>
+          <Button onClick={handleSignOut} variant="secondary" className="mt-5 w-full">
+            Back to sign in
+          </Button>
         </div>
       </div>
     )
@@ -140,239 +117,175 @@ export default function Dashboard() {
   if (!data) return null
 
   const liftCount = Object.keys(data.topLifts).length
+  const { summary } = data
 
   return (
-    <div className="min-h-screen bg-[#0a0a0f]">
-      {/* Sidebar */}
+    <div className="min-h-screen lg:pl-[232px]">
       <Sidebar
         activeTab={activeTab}
-        onTabChange={setActiveTab}
-        collapsed={sidebarCollapsed}
-        onToggle={() => setSidebarCollapsed(!sidebarCollapsed)}
-      />
-
-      {/* Top Bar */}
-      <TopBar
+        onTabChange={changeTab}
         username={username}
         authType={authType}
-        onDisconnect={handleDisconnect}
-        sidebarCollapsed={sidebarCollapsed}
+        onSignOut={handleSignOut}
       />
 
-      {/* Main Content */}
-      <main
-        className={`pt-16 transition-all duration-300 ${
-          sidebarCollapsed ? 'ml-[68px]' : 'ml-[220px]'
-        }`}
-      >
-        <div className="mx-auto max-w-7xl space-y-8 px-6 py-8">
-          {/* ── Dashboard Tab ── */}
-          {activeTab === 'dashboard' && (
-            <>
-              {/* Page title */}
-              <div>
-                <h1 className="text-2xl font-bold text-white">Dashboard</h1>
-                <p className="mt-1 text-sm text-[#555]">Your training overview at a glance</p>
-              </div>
+      <TopBar activeTab={activeTab} onTabChange={changeTab} onSignOut={handleSignOut} />
 
-              {/* Summary Stats */}
-              <div className="grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-6">
-                <StatCard label="Workouts" value={String(data.summary.totalWorkouts)} sub="All time" />
-                <StatCard label="Volume" value={formatVolume(data.summary.totalVolumeKg)} sub="Total weight moved" />
-                <StatCard label="Total Sets" value={data.summary.totalSets.toLocaleString()} sub="Normal sets" />
-                <StatCard
-                  label="Streak"
-                  value={`${data.summary.trainingStreakWeeks}w`}
-                  sub="Consecutive weeks"
-                  accent={data.summary.trainingStreakWeeks >= 4 ? '#22c55e' : '#f59e0b'}
-                />
-                <StatCard label="Avg Duration" value={`${data.summary.avgSessionDurationMin}m`} sub="Per session" />
-                <StatCard label="Frequency" value={`${data.summary.avgSessionsPerWeek}/wk`} sub="Avg sessions" />
-              </div>
+      <main className="mx-auto max-w-[1280px] space-y-5 px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
+        {activeTab === 'dashboard' && (
+          <>
+            <div className="grid grid-cols-2 gap-px overflow-hidden rounded-lg border border-line bg-line md:grid-cols-3 xl:grid-cols-6">
+              <StatCard label="Workouts" value={formatNumber(summary.totalWorkouts)} sub="All time" />
+              <StatCard label="Total volume" value={formatVolume(summary.totalVolumeKg)} sub="Weight × reps" />
+              <StatCard label="Working sets" value={formatNumber(summary.totalSets)} sub="Excludes warm-ups" />
+              <StatCard
+                label="Current streak"
+                value={`${summary.trainingStreakWeeks} wk`}
+                sub="Consecutive weeks"
+              />
+              <StatCard label="Session length" value={`${summary.avgSessionDurationMin} min`} sub="Average" />
+              <StatCard label="Frequency" value={`${summary.avgSessionsPerWeek}×`} sub="Sessions per week" />
+            </div>
 
-              {/* Muscle Distribution + Balance */}
-              <div className="grid gap-6 lg:grid-cols-2">
-                <SectionCard title="Muscle Distribution" subtitle="Sets by group">
-                  <MuscleDistribution data={data.muscleDistribution} />
-                </SectionCard>
-                <SectionCard title="Muscle Balance" subtitle="Radar view">
-                  <MuscleRadar data={data.muscleDistribution} />
-                </SectionCard>
-              </div>
+            <Card title="Training days" description="Last 12 months">
+              <FrequencyGrid data={data.frequency} />
+            </Card>
 
-              {/* Lift Progression + Weekly Volume */}
-              <div className="grid gap-6 lg:grid-cols-2">
-                <SectionCard
-                  title="Lift Progression"
-                  subtitle={liftCount > 0 ? `${liftCount} exercises` : undefined}
-                >
-                  <ProgressChart topLifts={data.topLifts} />
-                </SectionCard>
-                <SectionCard title="Weekly Volume" subtitle="Sets by muscle group">
-                  <VolumeChart data={data.weeklyVolume} />
-                </SectionCard>
-              </div>
+            <div className="grid gap-5 lg:grid-cols-2">
+              <Card title="Lift progression" description="Estimated one-rep max per session">
+                <ProgressChart topLifts={data.topLifts} />
+              </Card>
+              <Card title="Weekly totals" description="Last 12 weeks">
+                <VolumeTrend data={data.weeklyVolumeTrend} />
+              </Card>
+            </div>
 
-              {/* Volume Trend + Duration Trend */}
-              <div className="grid gap-6 lg:grid-cols-2">
-                <SectionCard title="Volume Trend" subtitle="12-week overview">
-                  <VolumeTrend data={data.weeklyVolumeTrend} />
-                </SectionCard>
-                <SectionCard title="Session Duration" subtitle="Over time">
-                  <DurationTrend data={data.sessionDurations} />
-                </SectionCard>
-              </div>
+            <div className="grid gap-5 lg:grid-cols-[2fr_3fr]">
+              <Card title="Muscle split" description="Share of working sets, all time">
+                <MuscleDistribution data={data.muscleDistribution} />
+              </Card>
+              <Card title="Sets per muscle group" description="Last 8 weeks">
+                <VolumeChart data={data.weeklyVolume} />
+              </Card>
+            </div>
 
-              {/* Rep Ranges + Time of Day */}
-              <div className="grid gap-6 lg:grid-cols-2">
-                <SectionCard title="Rep Range Distribution" subtitle="Training style">
-                  <RepRangeChart data={data.repRanges} />
-                </SectionCard>
-                <SectionCard title="Workout Time" subtitle="When you train">
-                  <TimeOfDay data={data.timeOfDay} />
-                </SectionCard>
-              </div>
+            <div className="grid gap-5 lg:grid-cols-3">
+              <Card title="Session length" description="Minutes per workout">
+                <DurationTrend data={data.sessionDurations} />
+              </Card>
+              <Card title="Rep ranges" description="Share of working sets">
+                <RepRangeChart data={data.repRanges} />
+              </Card>
+              <Card title="Start time" description="When your workouts begin">
+                <TimeOfDay data={data.timeOfDay} />
+              </Card>
+            </div>
+          </>
+        )}
 
-              {/* Training Frequency Heatmap */}
-              <SectionCard title="Training Frequency" subtitle="All time">
-                <FrequencyGrid data={data.frequency} />
-              </SectionCard>
+        {activeTab === 'exercises' && (
+          <>
+            <Card
+              title="Most trained exercises"
+              description={`Top ${data.exerciseRanking.length} by number of sessions`}
+              bodyClassName="px-0 pb-1"
+            >
+              <ExerciseRanking data={data.exerciseRanking} />
+            </Card>
 
-              {/* Strength Signals */}
-              <section>
-                <h2 className="mb-4 text-lg font-semibold text-white">Strength Signals</h2>
-                <PlateauSection plateaus={data.plateaus} />
-              </section>
-            </>
-          )}
-
-          {/* ── AI Coach Tab ── */}
-          {activeTab === 'ai-coach' && (
-            <>
-              <div>
-                <h1 className="text-2xl font-bold text-white">AI Coach</h1>
-                <p className="mt-1 text-sm text-[#555]">
-                  Personalized insights, goals, and nutrition powered by AI
-                </p>
-              </div>
-
-              {/* AI Insights */}
-              <section>
-                <div className="mb-4 flex items-center gap-2">
-                  <h2 className="text-lg font-semibold text-white">Coaching Insights</h2>
-                  <span className="rounded-full bg-[#4f6ef715] px-2 py-0.5 text-[10px] font-semibold text-[#4f6ef7]">
-                    AI
-                  </span>
-                </div>
-                <div className="grid gap-3 md:grid-cols-3">
-                  {insights === null ? (
-                    <><InsightSkeleton /><InsightSkeleton /><InsightSkeleton /></>
-                  ) : insights.length > 0 ? (
-                    insights.map((insight, i) => <InsightCard key={i} insight={insight} />)
-                  ) : (
-                    <p className="col-span-3 rounded-xl border border-[#1e1e2e] bg-[#111118] p-6 text-center text-sm text-[#888]">
-                      Configure an AI API key in .env.local for personalized insights
-                    </p>
-                  )}
-                </div>
-              </section>
-
-              {/* Chat + Goals + Nutrition */}
-              <div className="grid gap-6 lg:grid-cols-2">
-                <SectionCard title="Chat with Your Data" subtitle="Ask anything">
-                  <DataChat aiContext={data.aiContext} biometrics={data.biometrics} />
-                </SectionCard>
-                <div className="space-y-6">
-                  <SectionCard title="Goal Generator" subtitle="8-week targets">
-                    <GoalGenerator
-                      aiContext={data.aiContext}
-                      topLifts={data.topLifts}
-                      biometrics={data.biometrics}
-                    />
-                  </SectionCard>
-                  <SectionCard title="Nutrition Hints" subtitle="Fuel your training">
-                    <NutritionHints
-                      aiContext={data.aiContext}
-                      biometrics={data.biometrics}
-                      summary={data.summary}
-                    />
-                  </SectionCard>
-                </div>
-              </div>
-            </>
-          )}
-
-          {/* ── Exercises Tab ── */}
-          {activeTab === 'exercises' && (
-            <>
-              <div>
-                <h1 className="text-2xl font-bold text-white">Exercises</h1>
-                <p className="mt-1 text-sm text-[#555]">
-                  {data.exerciseRanking.length} exercises tracked across all workouts
-                </p>
-              </div>
-
-              <SectionCard
-                title="Exercise Ranking"
-                subtitle={`Top ${data.exerciseRanking.length} by sessions`}
+            <div className="grid gap-5 lg:grid-cols-[3fr_2fr]">
+              <Card
+                title="Lift progression"
+                description={
+                  liftCount > 0
+                    ? `Estimated one-rep max · ${liftCount} lifts tracked`
+                    : 'Estimated one-rep max per session'
+                }
               >
-                <ExerciseRanking data={data.exerciseRanking} />
-              </SectionCard>
+                <ProgressChart topLifts={data.topLifts} />
+              </Card>
+              <Card title="Rep ranges" description="Share of working sets">
+                <RepRangeChart data={data.repRanges} />
+              </Card>
+            </div>
+          </>
+        )}
 
-              <div className="grid gap-6 lg:grid-cols-2">
-                <SectionCard
-                  title="Lift Progression"
-                  subtitle={liftCount > 0 ? `${liftCount} exercises` : undefined}
-                >
-                  <ProgressChart topLifts={data.topLifts} />
-                </SectionCard>
-                <SectionCard title="Rep Range Distribution" subtitle="Training style">
-                  <RepRangeChart data={data.repRanges} />
-                </SectionCard>
+        {activeTab === 'records' && (
+          <div className="grid items-start gap-5 lg:grid-cols-2">
+            <Card title="Personal records" description="Most recent first">
+              <PRTimeline data={data.recentPRs || []} />
+            </Card>
+            <Card
+              title="Strength signals"
+              description="Main lifts that have stalled or dropped recently"
+              bodyClassName="px-0 pb-1"
+            >
+              <PlateauSection plateaus={data.plateaus} />
+            </Card>
+          </div>
+        )}
+
+        {activeTab === 'ai-coach' && (
+          <>
+            <section>
+              <div className="mb-3 flex items-baseline justify-between gap-4">
+                <h2 className="text-sm font-medium text-ink">Coaching notes</h2>
+                <p className="text-xs text-muted">Written by AI from your training data</p>
               </div>
-            </>
-          )}
-
-          {/* ── Records Tab ── */}
-          {activeTab === 'records' && (
-            <>
-              <div>
-                <h1 className="text-2xl font-bold text-white">Records</h1>
-                <p className="mt-1 text-sm text-[#555]">
-                  Personal records and strength signals
-                </p>
+              <div className="grid gap-4 md:grid-cols-3">
+                {insights === null ? (
+                  <>
+                    <InsightSkeleton />
+                    <InsightSkeleton />
+                    <InsightSkeleton />
+                  </>
+                ) : insights.length > 0 ? (
+                  insights.map((insight, i) => <InsightCard key={i} insight={insight} />)
+                ) : (
+                  <p className="rounded-lg border border-dashed border-line p-6 text-center text-[13px] text-muted md:col-span-3">
+                    Coaching notes aren&apos;t available right now. If you&apos;re running RepIQ
+                    yourself, add an AI provider key to <code className="text-ink-2">.env.local</code>.
+                  </p>
+                )}
               </div>
+            </section>
 
-              {data.recentPRs && data.recentPRs.length > 0 && (
-                <SectionCard title="Personal Records" subtitle="Recent PRs timeline">
-                  <PRTimeline data={data.recentPRs} />
-                </SectionCard>
-              )}
-
-              <section>
-                <h2 className="mb-4 text-lg font-semibold text-white">Strength Signals</h2>
-                <PlateauSection plateaus={data.plateaus} />
-              </section>
-
-              <div className="grid gap-6 lg:grid-cols-2">
-                <SectionCard
-                  title="Lift Progression"
-                  subtitle={liftCount > 0 ? `${liftCount} exercises` : undefined}
-                >
-                  <ProgressChart topLifts={data.topLifts} />
-                </SectionCard>
-                <SectionCard title="Volume Trend" subtitle="12-week overview">
-                  <VolumeTrend data={data.weeklyVolumeTrend} />
-                </SectionCard>
+            <div className="grid items-start gap-5 lg:grid-cols-2">
+              <Card title="Ask about your training" description="Answers use your full workout history">
+                <DataChat aiContext={data.aiContext} biometrics={data.biometrics} />
+              </Card>
+              <div className="space-y-5">
+                <Card title="8-week targets" description="Realistic goals based on your recent progress">
+                  <GoalGenerator
+                    aiContext={data.aiContext}
+                    topLifts={data.topLifts}
+                    biometrics={data.biometrics}
+                  />
+                </Card>
+                <Card title="Nutrition" description="Calorie, protein and recovery guidance">
+                  <NutritionHints
+                    aiContext={data.aiContext}
+                    biometrics={data.biometrics}
+                    summary={data.summary}
+                  />
+                </Card>
               </div>
-            </>
-          )}
+            </div>
+          </>
+        )}
 
-          {/* Footer */}
-          <footer className="border-t border-[#1e1e2e] py-6 text-center text-xs text-[#555]">
-            RepIQ — AI-powered workout analytics
-          </footer>
-        </div>
+        <footer className="flex flex-col gap-2 border-t border-line pt-5 text-xs text-faint sm:flex-row sm:justify-between">
+          <p>Not affiliated with Hevy. Estimated 1RM uses the Epley formula.</p>
+          <div className="flex gap-5">
+            <a href={GITHUB_URL} target="_blank" rel="noopener noreferrer" className="hover:text-ink-2">
+              Source code
+            </a>
+            <a href={SUPPORT_URL} target="_blank" rel="noopener noreferrer" className="hover:text-ink-2">
+              Support the project
+            </a>
+          </div>
+        </footer>
       </main>
     </div>
   )

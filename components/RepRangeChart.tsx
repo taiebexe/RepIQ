@@ -1,59 +1,54 @@
 'use client'
 
 import { RepRangeBreakdown } from '@/lib/types'
+import { formatNumber } from '@/lib/format'
+import { Empty } from './ui'
 
-const RANGE_COLORS: Record<string, { color: string; bg: string }> = {
-  'Strength (1-5)': { color: '#ef4444', bg: '#ef444425' },
-  'Hypertrophy (6-12)': { color: '#4f6ef7', bg: '#4f6ef725' },
-  'Endurance (13-20)': { color: '#22c55e', bg: '#22c55e25' },
-  'High Rep (21+)': { color: '#f59e0b', bg: '#f59e0b25' },
+// "Strength (1-5)" -> { name: "Strength", reps: "1–5 reps" }
+function splitLabel(range: string) {
+  const match = range.match(/^(.*?)\s*\((.*)\)$/)
+  if (!match) return { name: range, reps: '' }
+  return { name: match[1], reps: `${match[2].replace('-', '–')} reps` }
 }
 
 export default function RepRangeChart({ data }: { data: RepRangeBreakdown[] }) {
   if (data.length === 0) {
-    return (
-      <div className="flex h-[200px] items-center justify-center text-sm text-[#888]">
-        No rep data available
-      </div>
-    )
+    return <Empty>No rep data yet.</Empty>
   }
 
-  const maxCount = Math.max(...data.map((d) => d.count))
+  const top = data.reduce((best, d) => (d.count > best.count ? d : best), data[0])
+  const max = Math.max(...data.map((d) => d.count), 1)
 
   return (
-    <div className="space-y-3">
-      {data.map((d) => {
-        const style = RANGE_COLORS[d.range] || { color: '#888', bg: '#88888825' }
-        const width = maxCount > 0 ? (d.count / maxCount) * 100 : 0
+    <div>
+      <p className="text-xs text-muted">Most of your sets</p>
+      <p className="text-2xl font-semibold tracking-tight text-ink">{splitLabel(top.range).reps}</p>
 
-        return (
-          <div key={d.range}>
-            <div className="mb-1.5 flex items-center justify-between">
-              <span className="text-xs font-medium text-[#ccc]">{d.range}</span>
-              <span className="text-xs text-[#888]">
-                {d.count} sets ({d.percentage}%)
-              </span>
-            </div>
-            <div className="h-6 w-full overflow-hidden rounded-md bg-[#0a0a0f]">
-              <div
-                className="flex h-full items-center rounded-md px-2 transition-all duration-500"
-                style={{
-                  width: `${Math.max(width, 2)}%`,
-                  backgroundColor: style.bg,
-                  borderLeft: `3px solid ${style.color}`,
-                }}
-              >
-                <span
-                  className="text-[10px] font-semibold"
-                  style={{ color: style.color }}
-                >
-                  {d.percentage}%
+      <ul className="mt-5 space-y-3.5">
+        {data.map((d) => {
+          const { name, reps } = splitLabel(d.range)
+          return (
+            <li key={d.range}>
+              <div className="mb-1.5 flex items-baseline justify-between text-[13px]">
+                <span className="text-ink-2">
+                  {name}
+                  <span className="ml-1.5 text-xs text-faint">{reps}</span>
+                </span>
+                <span className="tnum text-muted">
+                  {formatNumber(d.count)}
+                  <span className="ml-2 inline-block w-9 text-right font-medium text-ink">{d.percentage}%</span>
                 </span>
               </div>
-            </div>
-          </div>
-        )
-      })}
+              <div className="h-1.5 overflow-hidden rounded-full bg-raised">
+                <div
+                  className="h-full rounded-full bg-accent"
+                  style={{ width: `${Math.max((d.count / max) * 100, 1)}%` }}
+                />
+              </div>
+            </li>
+          )
+        })}
+      </ul>
     </div>
   )
 }

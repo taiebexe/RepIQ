@@ -2,27 +2,14 @@
 
 import { useState } from 'react'
 import { NutritionHint, SummaryStats } from '@/lib/types'
+import { Button, Skeleton } from './ui'
 
-const TYPE_CONFIG: Record<string, { color: string; icon: string }> = {
-  calories: { color: '#f59e0b', icon: '🔥' },
-  protein: { color: '#ef4444', icon: '🥩' },
-  recovery: { color: '#8b5cf6', icon: '😴' },
-  hydration: { color: '#3b82f6', icon: '💧' },
-  timing: { color: '#22c55e', icon: '⏰' },
-}
-
-function HintSkeleton() {
-  return (
-    <div className="animate-pulse space-y-3">
-      {[1, 2, 3, 4].map((i) => (
-        <div key={i} className="rounded-lg bg-[#1a1a2e] p-4">
-          <div className="mb-2 h-4 w-1/4 rounded bg-[#2a2a3e]" />
-          <div className="h-3 w-full rounded bg-[#2a2a3e]" />
-          <div className="mt-1 h-3 w-2/3 rounded bg-[#2a2a3e]" />
-        </div>
-      ))}
-    </div>
-  )
+const LABELS: Record<string, string> = {
+  calories: 'Calories',
+  protein: 'Protein',
+  recovery: 'Recovery',
+  hydration: 'Hydration',
+  timing: 'Timing',
 }
 
 export default function NutritionHints({
@@ -51,86 +38,78 @@ export default function NutritionHints({
       if (data.error) throw new Error(data.error)
       setHints(data.hints || [])
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to generate hints')
+      setError(err instanceof Error ? err.message : 'Could not load guidance.')
     } finally {
       setLoading(false)
     }
   }
 
-  if (!hints && !loading) {
+  if (loading) {
     return (
-      <div className="flex flex-col items-center gap-3 py-6">
-        <p className="text-sm text-[#888]">
-          AI-powered nutrition guidance based on your training volume and body metrics
-        </p>
-        {biometrics?.weightKg ? (
-          <div className="mb-1 flex gap-3 text-xs text-[#555]">
-            {biometrics.weightKg && <span>{biometrics.weightKg}kg</span>}
-            {biometrics.heightCm && <span>{biometrics.heightCm}cm</span>}
-            {biometrics.age && <span>{biometrics.age}y</span>}
+      <div className="space-y-4">
+        {[1, 2, 3].map((i) => (
+          <div key={i}>
+            <Skeleton className="h-3 w-16" />
+            <Skeleton className="mt-2 h-3 w-full" />
+            <Skeleton className="mt-1.5 h-3 w-4/5" />
           </div>
-        ) : (
-          <p className="text-xs text-[#555]">
-            Add weight &amp; height in Hevy for personalized calorie/protein targets
-          </p>
-        )}
-        <button
-          onClick={generate}
-          className="rounded-lg bg-[#4f6ef7] px-5 py-2.5 text-sm font-medium text-white transition-colors hover:bg-[#3d5ce5]"
-        >
-          Get Nutrition Hints
-        </button>
+        ))}
       </div>
     )
   }
-
-  if (loading) return <HintSkeleton />
 
   if (error) {
     return (
-      <div className="py-4 text-center">
-        <p className="mb-2 text-sm text-red-400">{error}</p>
-        <button onClick={generate} className="text-sm text-[#4f6ef7] hover:underline">
+      <div>
+        <p className="text-[13px] text-negative">{error}</p>
+        <Button variant="secondary" onClick={generate} className="mt-3">
           Try again
-        </button>
+        </Button>
       </div>
     )
   }
 
-  if (!hints || hints.length === 0) {
-    return <p className="py-4 text-center text-sm text-[#888]">No hints generated.</p>
+  if (!hints) {
+    const stats = [
+      biometrics?.weightKg && `${biometrics.weightKg} kg`,
+      biometrics?.heightCm && `${biometrics.heightCm} cm`,
+      biometrics?.age && `${biometrics.age} years`,
+    ].filter(Boolean)
+
+    return (
+      <div>
+        <p className="text-[13px] leading-relaxed text-muted">
+          {stats.length > 0
+            ? `Based on your training load and body stats from Hevy (${stats.join(', ')}).`
+            : 'Based on your training load. Add your weight and height in Hevy for specific calorie and protein numbers.'}
+        </p>
+        <Button onClick={generate} className="mt-4">
+          Get guidance
+        </Button>
+      </div>
+    )
+  }
+
+  if (hints.length === 0) {
+    return <p className="text-[13px] text-muted">No guidance available right now.</p>
   }
 
   return (
-    <div className="space-y-3">
-      {hints.map((hint, i) => {
-        const config = TYPE_CONFIG[hint.type] || TYPE_CONFIG.calories
-        return (
-          <div
-            key={i}
-            className="rounded-lg border bg-[#0d0d15] p-4"
-            style={{ borderColor: `${config.color}30` }}
-          >
-            <div className="mb-1.5 flex items-center gap-2">
-              <span>{config.icon}</span>
-              <span className="font-medium text-white">{hint.title}</span>
-              <span
-                className="rounded-full px-2 py-0.5 text-[10px] font-semibold uppercase"
-                style={{ color: config.color, backgroundColor: `${config.color}15` }}
-              >
-                {hint.type}
-              </span>
-            </div>
-            <p className="text-sm leading-relaxed text-[#aaa]">{hint.body}</p>
+    <div>
+      <dl className="divide-y divide-line">
+        {hints.map((hint, i) => (
+          <div key={i} className="py-3.5 first:pt-0">
+            <dt className="flex items-baseline gap-2">
+              <span className="text-xs font-medium text-accent">{LABELS[hint.type] || 'Note'}</span>
+              <span className="text-[13px] font-medium text-ink">{hint.title}</span>
+            </dt>
+            <dd className="mt-1 text-[13px] leading-relaxed text-muted">{hint.body}</dd>
           </div>
-        )
-      })}
-      <button
-        onClick={generate}
-        className="w-full rounded-lg border border-[#1e1e2e] py-2 text-xs text-[#888] transition-colors hover:border-[#4f6ef7] hover:text-[#4f6ef7]"
-      >
-        Regenerate hints
-      </button>
+        ))}
+      </dl>
+      <Button variant="ghost" onClick={generate} className="-ml-3 mt-1">
+        Regenerate
+      </Button>
     </div>
   )
 }

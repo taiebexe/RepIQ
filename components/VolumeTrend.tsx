@@ -1,82 +1,87 @@
 'use client'
 
-import {
-  AreaChart,
-  Area,
-  XAxis,
-  YAxis,
-  Tooltip,
-  ResponsiveContainer,
-  CartesianGrid,
-  Bar,
-  ComposedChart,
-  Line,
-} from 'recharts'
+import { useState } from 'react'
+import { BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid, Cell } from 'recharts'
 import { WeeklyVolumeTrend } from '@/lib/types'
+import { accentShade, axisProps, colors, cursorFill, gridProps } from '@/lib/theme'
+import { formatNumber } from '@/lib/format'
+import { ChartTooltip, Empty, SegmentedControl } from './ui'
+
+type Metric = 'totalVolume' | 'totalSets'
 
 export default function VolumeTrend({ data }: { data: WeeklyVolumeTrend[] }) {
+  const hasVolume = data.some((d) => d.totalVolume > 0)
+  const [metric, setMetric] = useState<Metric>(hasVolume ? 'totalVolume' : 'totalSets')
+
   if (data.length === 0) {
-    return (
-      <div className="flex h-[250px] items-center justify-center text-sm text-[#888]">
-        No volume data available
-      </div>
-    )
+    return <Empty height={300}>No workouts in the last 12 weeks.</Empty>
   }
 
-  const maxVol = Math.max(...data.map((d) => d.totalVolume))
-  const hasVolume = maxVol > 0
+  // The last bar is the current, unfinished week — exclude it from the average.
+  const complete = data.slice(0, -1)
+  const avg = complete.length
+    ? complete.reduce((s, d) => s + d[metric], 0) / complete.length
+    : 0
+
+  const format = (v: number) =>
+    metric === 'totalVolume' ? `${formatNumber(Math.round(v))} kg` : `${formatNumber(Math.round(v))} sets`
 
   return (
-    <ResponsiveContainer width="100%" height={250}>
-      <ComposedChart data={data}>
-        <CartesianGrid strokeDasharray="3 3" stroke="#1e1e2e" />
-        <XAxis dataKey="weekLabel" stroke="#555" fontSize={11} />
-        <YAxis
-          yAxisId="left"
-          stroke="#555"
-          fontSize={11}
-          tickFormatter={(v) =>
-            hasVolume ? (v >= 1000 ? `${(v / 1000).toFixed(0)}k` : String(v)) : String(v)
-          }
-        />
-        <YAxis
-          yAxisId="right"
-          orientation="right"
-          stroke="#555"
-          fontSize={11}
-        />
-        <Tooltip
-          contentStyle={{
-            backgroundColor: '#111118',
-            border: '1px solid #1e1e2e',
-            borderRadius: '8px',
-            fontSize: '12px',
-          }}
-          formatter={(value, name) => {
-            if (name === 'Volume (kg)') return [`${Number(value).toLocaleString()} kg`, name]
-            return [String(value), String(name)]
-          }}
-        />
+    <div>
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <p className="text-xs text-muted">Weekly average</p>
+          <p className="text-2xl font-semibold tracking-tight text-ink">{format(avg)}</p>
+        </div>
         {hasVolume && (
-          <Bar
-            yAxisId="left"
-            dataKey="totalVolume"
-            fill="#22c55e"
-            fillOpacity={0.3}
-            radius={[2, 2, 0, 0]}
-            name="Volume (kg)"
+          <SegmentedControl
+            size="sm"
+            value={metric}
+            onChange={setMetric}
+            options={[
+              { value: 'totalVolume', label: 'Volume' },
+              { value: 'totalSets', label: 'Sets' },
+            ]}
           />
         )}
-        <Line
-          yAxisId="right"
-          type="monotone"
-          dataKey="totalSets"
-          stroke="#4f6ef7"
-          strokeWidth={2}
-          dot={{ fill: '#4f6ef7', r: 3, strokeWidth: 0 }}
-          name="Sets"
-        />
-      </ComposedChart>
-    </ResponsiveContainer>
+      </div>
+
+      <div className="mt-4 -ml-2">
+        <ResponsiveContainer width="100%" height={240}>
+          <BarChart data={data} margin={{ top: 8, right: 8, bottom: 0, left: 0 }} barCategoryGap="22%">
+            <CartesianGrid {...gridProps} />
+            <XAxis dataKey="weekLabel" {...axisProps} interval="preserveStartEnd" minTickGap={16} />
+            <YAxis
+              {...axisProps}
+              width={44}
+              allowDecimals={false}
+              tickFormatter={(v) =>
+                metric === 'totalVolume' && v >= 1000 ? `${Math.round(v / 1000)}k` : String(v)
+              }
+            />
+            <Tooltip
+              cursor={cursorFill}
+              content={
+                <ChartTooltip
+                  labelFormatter={(l) => `Week of ${l}`}
+                  valueFormatter={(v) => format(v)}
+                />
+              }
+            />
+            <Bar
+              dataKey={metric}
+              name={metric === 'totalVolume' ? 'Volume' : 'Sets'}
+              radius={[3, 3, 0, 0]}
+              maxBarSize={28}
+            >
+              {data.map((_, i) => (
+                <Cell key={i} fill={i === data.length - 1 ? accentShade(0.45) : colors.accent} />
+              ))}
+            </Bar>
+          </BarChart>
+        </ResponsiveContainer>
+      </div>
+      <p className="mt-2 text-xs text-faint">Lighter bar is the current week, still in progress.</p>
+    </div>
   )
 }

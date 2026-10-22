@@ -1,18 +1,11 @@
 'use client'
 
 import { useState } from 'react'
-import {
-  LineChart,
-  Line,
-  XAxis,
-  YAxis,
-  Tooltip,
-  ResponsiveContainer,
-  CartesianGrid,
-  Area,
-  AreaChart,
-} from 'recharts'
+import { LineChart, Line, XAxis, YAxis, Tooltip, ResponsiveContainer, CartesianGrid } from 'recharts'
 import { LiftSession } from '@/lib/types'
+import { axisProps, colors, cursorLine, gridProps } from '@/lib/theme'
+import { formatLongDate, formatShortDate } from '@/lib/format'
+import { ChartTooltip, Empty } from './ui'
 
 export default function ProgressChart({
   topLifts,
@@ -22,105 +15,93 @@ export default function ProgressChart({
   const exercises = Object.keys(topLifts)
   const [selected, setSelected] = useState(exercises[0] || '')
 
-  const sessions = topLifts[selected] || []
-
   if (exercises.length === 0) {
-    return (
-      <div className="flex h-[300px] items-center justify-center text-sm text-[#888]">
-        No lift data available yet. Keep training!
-      </div>
-    )
+    return <Empty height={300}>Log a few sessions of the same lift to see progression.</Empty>
   }
 
-  // Calculate progress
+  const sessions = topLifts[selected] || []
   const firstRM = sessions[0]?.estimated1RM || 0
   const lastRM = sessions[sessions.length - 1]?.estimated1RM || 0
+  const bestRM = Math.max(...sessions.map((s) => s.estimated1RM), 0)
   const change = firstRM > 0 ? ((lastRM - firstRM) / firstRM) * 100 : 0
-  const isUp = change > 0
 
   return (
     <div>
-      <div className="mb-4 flex flex-wrap items-center gap-3">
+      <div className="relative inline-block">
         <select
           value={selected}
           onChange={(e) => setSelected(e.target.value)}
-          className="rounded-lg border border-[#1e1e2e] bg-[#0a0a0f] px-3 py-2 text-sm text-white outline-none focus:border-[#4f6ef7]"
+          aria-label="Exercise"
+          className="input w-auto appearance-none py-1.5 pl-3 pr-8 text-[13px]"
         >
           {exercises.map((ex) => (
-            <option key={ex} value={ex}>{ex}</option>
+            <option key={ex} value={ex}>
+              {ex}
+            </option>
           ))}
         </select>
+        <svg
+          className="pointer-events-none absolute right-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted"
+          viewBox="0 0 16 16"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.5"
+          aria-hidden="true"
+        >
+          <path d="M4 6l4 4 4-4" />
+        </svg>
+      </div>
 
+      <div className="mt-4 flex flex-wrap items-end gap-x-8 gap-y-2">
+        <div>
+          <p className="text-xs text-muted">Latest</p>
+          <p className="text-2xl font-semibold tracking-tight text-ink">{lastRM} kg</p>
+        </div>
+        <div>
+          <p className="text-xs text-muted">Best</p>
+          <p className="text-base font-medium text-ink-2">{bestRM} kg</p>
+        </div>
         {sessions.length >= 2 && (
-          <div className="flex items-center gap-2">
-            <span
-              className={`rounded-full px-2 py-0.5 text-xs font-semibold ${
-                isUp
-                  ? 'bg-[#22c55e15] text-[#22c55e]'
-                  : 'bg-[#ef444415] text-[#ef4444]'
-              }`}
-            >
-              {isUp ? '+' : ''}{change.toFixed(1)}%
-            </span>
-            <span className="text-xs text-[#888]">
-              {firstRM}kg → {lastRM}kg over {sessions.length} sessions
-            </span>
+          <div>
+            <p className="text-xs text-muted">Since first session</p>
+            <p className={`text-base font-medium ${change >= 0 ? 'text-positive' : 'text-negative'}`}>
+              {change >= 0 ? '+' : ''}
+              {change.toFixed(1)}%
+              <span className="ml-1.5 text-xs font-normal text-muted">over {sessions.length} sessions</span>
+            </p>
           </div>
         )}
       </div>
 
-      <ResponsiveContainer width="100%" height={280}>
-        <AreaChart data={sessions}>
-          <defs>
-            <linearGradient id="colorRM" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="5%" stopColor="#4f6ef7" stopOpacity={0.2} />
-              <stop offset="95%" stopColor="#4f6ef7" stopOpacity={0} />
-            </linearGradient>
-          </defs>
-          <CartesianGrid strokeDasharray="3 3" stroke="#1e1e2e" />
-          <XAxis
-            dataKey="date"
-            stroke="#555"
-            fontSize={11}
-            tickFormatter={(v) =>
-              new Date(v).toLocaleDateString('en-US', {
-                month: 'short',
-                day: 'numeric',
-              })
-            }
-          />
-          <YAxis
-            stroke="#555"
-            fontSize={11}
-            domain={['dataMin - 5', 'dataMax + 5']}
-            tickFormatter={(v) => `${v}kg`}
-          />
-          <Tooltip
-            contentStyle={{
-              backgroundColor: '#111118',
-              border: '1px solid #1e1e2e',
-              borderRadius: '8px',
-              fontSize: '12px',
-            }}
-            labelFormatter={(v) =>
-              new Date(v).toLocaleDateString('en-US', {
-                month: 'long',
-                day: 'numeric',
-              })
-            }
-            formatter={(value) => [`${value}kg`, 'Est. 1RM']}
-          />
-          <Area
-            type="monotone"
-            dataKey="estimated1RM"
-            stroke="#4f6ef7"
-            strokeWidth={2}
-            fill="url(#colorRM)"
-            dot={{ fill: '#4f6ef7', r: 3, strokeWidth: 0 }}
-            activeDot={{ fill: '#4f6ef7', r: 5, strokeWidth: 2, stroke: '#fff' }}
-          />
-        </AreaChart>
-      </ResponsiveContainer>
+      <div className="mt-4 -ml-2">
+        <ResponsiveContainer width="100%" height={240}>
+          <LineChart data={sessions} margin={{ top: 8, right: 8, bottom: 0, left: 0 }}>
+            <CartesianGrid {...gridProps} />
+            <XAxis dataKey="date" {...axisProps} tickFormatter={formatShortDate} minTickGap={32} />
+            <YAxis
+              {...axisProps}
+              width={52}
+              domain={['dataMin - 5', 'dataMax + 5']}
+              tickFormatter={(v) => `${Math.round(v)} kg`}
+            />
+            <Tooltip
+              cursor={cursorLine}
+              content={
+                <ChartTooltip labelFormatter={formatLongDate} valueFormatter={(v) => `${v} kg`} />
+              }
+            />
+            <Line
+              type="monotone"
+              dataKey="estimated1RM"
+              name="Est. 1RM"
+              stroke={colors.accent}
+              strokeWidth={2}
+              dot={sessions.length <= 24 ? { r: 3, fill: colors.accent, strokeWidth: 0 } : false}
+              activeDot={{ r: 4.5, fill: colors.accent, stroke: colors.surface, strokeWidth: 2 }}
+            />
+          </LineChart>
+        </ResponsiveContainer>
+      </div>
     </div>
   )
 }
