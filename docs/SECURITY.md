@@ -16,7 +16,7 @@ All authenticated upstream fetches use `cache: 'no-store'`. Sensitive API respon
 
 External-call endpoints reject cross-origin browser requests, bound request bodies, validate runtime schemas, use timeouts, and sanitize failures. Hevy pagination is bounded; 429 and transient server errors have capped retries respecting Retry-After. No remote URL is accepted from a user.
 
-For deployed live connections, configure `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN`. A shared atomic Redis counter limits requests across serverless instances. IPs are hashed into counter keys; request contents are not stored. A missing/unavailable limiter disables live external calls instead of quietly allowing unlimited provider spending. Local development uses an in-memory counter. `REPIQ_LOCAL_TEST=1` is only for local production-build tests; never enable it on a public deployment. Rate limiting alone does not replace platform firewall/DDoS protection.
+Requests to login, data and AI endpoints are rate limited per IP. IPs are hashed into counter keys; request contents are not stored. By default the limit uses an in-memory counter, which on serverless hosts is per instance and therefore best-effort. For a limit shared across all instances, configure `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN` (for example via the Upstash for Redis integration on Vercel); if Redis is unreachable, requests fall back to the in-memory counter rather than failing. If you configure a paid AI provider key on a public deployment, set a spending cap with that provider. Rate limiting alone does not replace platform firewall/DDoS protection.
 
 ## Coach
 

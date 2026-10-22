@@ -1,6 +1,6 @@
 import { HevyWorkout, LoginResponse, UserBiometrics } from './types'
 import { normalizeWorkout } from './domain/normalize'
-import { hevyFetch } from './hevy/http'
+import { hevyFetch, HevyError } from './hevy/http'
 
 const BASE_URL = 'https://api.hevyapp.com'
 const INTERNAL_API_KEY = 'klean_kanteen_insulated'
@@ -22,17 +22,25 @@ export async function loginWithCredentials(
   password: string,
   recaptchaToken: string
 ): Promise<LoginResponse> {
-  const res = await hevyFetch(`${BASE_URL}/login`, {
-    method: 'POST',
-    headers: internalHeaders(),
-    body: JSON.stringify({
-      emailOrUsername,
-      password,
-      recaptchaToken,
-      useAuth2_0: true,
-    }),
-  })
-
+  let res: Response
+  try {
+    res = await hevyFetch(`${BASE_URL}/login`, {
+      method: 'POST',
+      headers: internalHeaders(),
+      body: JSON.stringify({
+        emailOrUsername,
+        password,
+        recaptchaToken,
+        useAuth2_0: true,
+      }),
+    })
+  } catch (err) {
+    // Hevy answers a wrong email/password with a 4xx; say so plainly.
+    if (err instanceof HevyError && [400, 401, 403, 404, 422].includes(err.status)) {
+      throw new HevyError(401, 'Incorrect email/username or password.')
+    }
+    throw err
+  }
 
   const data = await res.json()
   return {

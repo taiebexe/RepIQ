@@ -46,7 +46,27 @@ it('fails incomplete pagination rather than returning partial metrics',async()=>
 })
 it('limits body size and validates shape',async()=>{await expect(readJson(new Request('http://localhost',{method:'POST',body:'123456'}),z.object({}),3)).rejects.toMatchObject({status:413})})
 it('redacts unknown errors and marks responses private',async()=>{const res=apiError(new Error('password=private'));expect(await res.text()).not.toContain('password');expect(res.headers.get('Cache-Control')).toContain('no-store');expect(apiError(new RequestError(429,'Wait')).headers.get('Retry-After')).toBe('60')})
-it('rejects cross-origin requests and production without a shared limiter',async()=>{
+it('rejects cross-origin requests',async()=>{
  await expect(guard(new Request('http://localhost/api',{headers:{Origin:'https://evil.invalid'}}),'test')).rejects.toMatchObject({status:403})
- vi.stubEnv('NODE_ENV','production');vi.stubEnv('UPSTASH_REDIS_REST_URL','');vi.stubEnv('REPIQ_LOCAL_TEST','');await expect(guard(new Request('http://localhost/api'),'test')).rejects.toMatchObject({status:503})
+})
+it('allows production requests without Redis and still enforces the in-memory limit',async()=>{
+ vi.stubEnv('NODE_ENV','production');vi.stubEnv('UPSTASH_REDIS_REST_URL','');vi.stubEnv('UPSTASH_REDIS_REST_TOKEN','')
+ vi.spyOn(console,'warn').mockImplementation(()=>{})
+ const req=()=>new Request('http://localhost/api',{headers:{'x-forwarded-for':'203.0.113.7'}})
+ for(let i=0;i<3;i++) await expect(guard(req(),'memory-test',3)).resolves.toBeUndefined()
+ await expect(guard(req(),'memory-test',3)).rejects.toMatchObject({status:429})
+})
+it('falls back to the in-memory limit when Redis is unreachable',async()=>{
+ vi.stubEnv('UPSTASH_REDIS_REST_URL','https://redis.invalid');vi.stubEnv('UPSTASH_REDIS_REST_TOKEN','t')
+ vi.stubGlobal('fetch',vi.fn().mockRejectedValue(new Error('down')))
+ vi.spyOn(console,'warn').mockImplementation(()=>{})
+ await expect(guard(new Request('http://localhost/api',{headers:{'x-forwarded-for':'203.0.113.8'}}),'redis-down')).resolves.toBeUndefined()
+})
+it('passes Hevy error messages through with a sensible status',async()=>{
+ vi.spyOn(console,'error').mockImplementation(()=>{})
+ const { HevyError }=await import('../lib/hevy/http')
+ const bad=apiError(new HevyError(401,'Incorrect email/username or password.'))
+ expect(bad.status).toBe(401);expect((await bad.json()).error).toBe('Incorrect email/username or password.')
+ expect(apiError(new HevyError(500,'Hevy could not complete this request.')).status).toBe(502)
+ expect(apiError(new HevyError(429,'Hevy rate limit reached. Try again shortly.')).status).toBe(429)
 })
