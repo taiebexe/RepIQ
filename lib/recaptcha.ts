@@ -2,7 +2,6 @@ import puppeteer, { Browser } from 'puppeteer-core'
 
 const RECAPTCHA_SITE_KEY = '6LfkQG0jAAAAANTrIkVXKPfSPHyJnt4hYPWqxh0R'
 
-let cachedToken: { token: string; expiresAt: number } | null = null
 
 async function getBrowser(): Promise<Browser> {
   if (process.env.VERCEL || process.env.AWS_LAMBDA_FUNCTION_NAME) {
@@ -56,13 +55,6 @@ async function getBrowser(): Promise<Browser> {
  * a valid reCAPTCHA Enterprise token for the login action.
  */
 export async function getRecaptchaToken(): Promise<string> {
-  // Return cached token if still valid (single use, cleared after return)
-  if (cachedToken && Date.now() < cachedToken.expiresAt) {
-    const token = cachedToken.token
-    cachedToken = null
-    return token
-  }
-
   let browser: Browser | undefined
   try {
     browser = await getBrowser()
@@ -76,11 +68,11 @@ export async function getRecaptchaToken(): Promise<string> {
     // Wait for reCAPTCHA to load and execute it
     const token = await page.evaluate(async (siteKey: string) => {
       for (let i = 0; i < 50; i++) {
-        if ((window as any).grecaptcha?.enterprise?.execute) break
+        if ((window as Window & { grecaptcha?: { enterprise?: { execute: (key: string, options: { action: string }) => Promise<string> } } }).grecaptcha?.enterprise?.execute) break
         await new Promise((r) => setTimeout(r, 200))
       }
 
-      const grecaptcha = (window as any).grecaptcha?.enterprise
+      const grecaptcha = (window as Window & { grecaptcha?: { enterprise?: { execute: (key: string, options: { action: string }) => Promise<string> } } }).grecaptcha?.enterprise
       if (!grecaptcha?.execute) {
         throw new Error('reCAPTCHA not loaded')
       }
@@ -89,9 +81,6 @@ export async function getRecaptchaToken(): Promise<string> {
     }, RECAPTCHA_SITE_KEY)
 
     if (!token) throw new Error('Failed to get reCAPTCHA token')
-
-    // Cache for 15 seconds (tokens are single-use and expire quickly)
-    cachedToken = { token, expiresAt: Date.now() + 15000 }
 
     return token
   } finally {

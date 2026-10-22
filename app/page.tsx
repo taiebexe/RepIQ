@@ -11,7 +11,7 @@ const SUPPORT_URL = 'https://paypal.me/TaiebBourbia'
 
 export default function Home() {
   const router = useRouter()
-  const [tab, setTab] = useState<LoginTab>('credentials')
+  const [tab, setTab] = useState<LoginTab>('api_key')
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [apiKey, setApiKey] = useState('')
@@ -55,11 +55,12 @@ export default function Home() {
         JSON.stringify({
           type: 'credentials',
           accessToken: data.accessToken,
-          refreshToken: data.refreshToken,
+          expiresAt: data.expiresAt,
           username: data.username,
         })
       )
 
+      setPassword('')
       router.push('/dashboard')
     } catch {
       setError('Could not reach the server. Try again.')
@@ -143,7 +144,7 @@ export default function Home() {
           <div className="rounded-lg border border-line bg-surface p-6 shadow-2xl shadow-black/30">
             <h2 className="text-base font-semibold text-ink">Connect your Hevy account</h2>
             <p className="mt-1 text-[13px] text-muted">
-              No Hevy Pro membership required.
+              Use a Hevy Pro API key for the supported integration. Optional account login uses Hevy’s internal web API.
             </p>
 
             <SegmentedControl
@@ -237,8 +238,7 @@ export default function Home() {
             </form>
 
             <p className="mt-5 border-t border-line pt-4 text-xs leading-relaxed text-muted">
-              Your credentials go straight to Hevy and are never stored. Your session lives in
-              this browser tab and is cleared when you close it.
+              Your password passes through RepIQ’s server to Hevy and is never saved or logged. Your key or access token stays in this browser tab until you sign out or close it.
             </p>
           </div>
         </div>

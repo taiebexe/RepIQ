@@ -1,54 +1,16 @@
 import { NextResponse } from 'next/server'
+import { z } from 'zod'
 import { loginWithCredentials, fetchUserAccount } from '@/lib/hevy-internal'
 import { getRecaptchaToken } from '@/lib/recaptcha'
-
-// Allow up to 30 seconds for headless Chrome + reCAPTCHA + Hevy API
+import { guard, readJson, apiError, privateHeaders } from '@/lib/server/security'
 export const maxDuration = 30
-
 export async function POST(req: Request) {
   try {
-    const { emailOrUsername, password } = await req.json()
-
-    if (!emailOrUsername || !password) {
-      return NextResponse.json(
-        { error: 'Email/username and password are required' },
-        { status: 400 }
-      )
-    }
-
-    // Generate reCAPTCHA token server-side via headless browser
-    let recaptchaToken: string
-    try {
-      recaptchaToken = await getRecaptchaToken()
-    } catch (err) {
-      console.error('[Login] reCAPTCHA error:', err instanceof Error ? err.message : err)
-      return NextResponse.json(
-        { error: 'Failed to generate security token. Please try again.' },
-        { status: 500 }
-      )
-    }
-
-    const loginData = await loginWithCredentials(emailOrUsername, password, recaptchaToken)
-
-    // Fetch username if not returned by login
-    let username = loginData.username
-    if (!username) {
-      try {
-        const account = await fetchUserAccount(loginData.access_token)
-        username = account.username
-      } catch {
-        // Username is optional, continue without it
-      }
-    }
-
-    return NextResponse.json({
-      accessToken: loginData.access_token,
-      refreshToken: loginData.refresh_token,
-      expiresAt: loginData.expires_at,
-      username: username || emailOrUsername,
-    })
-  } catch (err) {
-    const message = err instanceof Error ? err.message : 'Login failed'
-    return NextResponse.json({ error: message }, { status: 401 })
-  }
+    await guard(req, 'login', 4)
+    const { emailOrUsername, password } = await readJson(req, z.object({ emailOrUsername: z.string().trim().min(1).max(300), password: z.string().min(1).max(1000) }))
+    const data = await loginWithCredentials(emailOrUsername, password, await getRecaptchaToken())
+    let username = data.username
+    if (!username) { try { username = (await fetchUserAccount(data.access_token)).username } catch { /* Optional profile data. */ } }
+    return NextResponse.json({ accessToken: data.access_token, expiresAt: data.expires_at, username: username || emailOrUsername }, { headers: privateHeaders })
+  } catch (err) { return apiError(err) }
 }

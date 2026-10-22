@@ -158,10 +158,10 @@ export function ChartTooltip({
   valueFormatter,
 }: {
   active?: boolean
-  payload?: any[]
-  label?: any
-  labelFormatter?: (label: any) => string
-  valueFormatter?: (value: number, name: string, item: any) => string
+  payload?: { value?: number | string; name?: string | number; color?: string; payload?: { fill?: string } }[]
+  label?: string | number
+  labelFormatter?: (label: string) => string
+  valueFormatter?: (value: number, name: string, item: unknown) => string
 }) {
   if (!active || !payload || payload.length === 0) return null
   const rows = payload.filter((p) => p.value != null && p.value !== 0)
@@ -169,7 +169,7 @@ export function ChartTooltip({
     <div className="min-w-[140px] rounded-md border border-line-strong bg-raised px-3 py-2 text-xs shadow-xl shadow-black/40">
       {label != null && label !== '' && (
         <p className="mb-1.5 font-medium text-ink">
-          {labelFormatter ? labelFormatter(label) : String(label)}
+          {labelFormatter ? labelFormatter(String(label)) : String(label)}
         </p>
       )}
       <div className="space-y-1">

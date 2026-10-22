@@ -1,4 +1,6 @@
 import { HevyWorkout, LoginResponse, UserBiometrics } from './types'
+import { normalizeWorkout } from './domain/normalize'
+import { hevyFetch } from './hevy/http'
 
 const BASE_URL = 'https://api.hevyapp.com'
 const INTERNAL_API_KEY = 'klean_kanteen_insulated'
@@ -20,7 +22,7 @@ export async function loginWithCredentials(
   password: string,
   recaptchaToken: string
 ): Promise<LoginResponse> {
-  const res = await fetch(`${BASE_URL}/login`, {
+  const res = await hevyFetch(`${BASE_URL}/login`, {
     method: 'POST',
     headers: internalHeaders(),
     body: JSON.stringify({
@@ -31,14 +33,6 @@ export async function loginWithCredentials(
     }),
   })
 
-  if (!res.ok) {
-    const text = await res.text()
-    throw new Error(
-      res.status === 401
-        ? 'Invalid email/username or password'
-        : `Login failed (${res.status}): ${text}`
-    )
-  }
 
   const data = await res.json()
   return {
@@ -53,7 +47,7 @@ export async function loginWithCredentials(
 export async function refreshToken(
   refreshTok: string
 ): Promise<LoginResponse> {
-  const res = await fetch(`${BASE_URL}/refresh_token`, {
+  const res = await hevyFetch(`${BASE_URL}/refresh_token`, {
     method: 'POST',
     headers: internalHeaders(),
     body: JSON.stringify({ refresh_token: refreshTok }),
@@ -71,7 +65,7 @@ export async function refreshToken(
 }
 
 export async function fetchUserAccount(accessToken: string) {
-  const res = await fetch(`${BASE_URL}/user/account`, {
+  const res = await hevyFetch(`${BASE_URL}/user/account`, {
     headers: internalHeaders(accessToken),
   })
   if (!res.ok) throw new Error('Failed to fetch user account')
@@ -97,76 +91,18 @@ export async function fetchUserBiometrics(accessToken: string): Promise<UserBiom
   }
 }
 
-function normalizeTimestamp(ts: number | string): string {
-  if (typeof ts === 'number') {
-    // Unix timestamp (seconds) → ISO string
-    return new Date(ts * 1000).toISOString()
+export async function fetchAllWorkoutsInternal(accessToken: string, username: string): Promise<HevyWorkout[]> {
+  const allWorkouts = new Map<string, HevyWorkout>()
+  for (let offset = 0; offset < 50000; offset += 5) {
+    const res = await hevyFetch(`${BASE_URL}/user_workouts_paged?offset=${offset}&username=${encodeURIComponent(username)}`, { headers: internalHeaders(accessToken) })
+    const data: unknown = await res.json()
+    const workouts = Array.isArray(data) ? data : data && typeof data === 'object' && 'workouts' in data ? data.workouts : null
+    if (!Array.isArray(workouts)) throw new Error('Hevy returned an invalid workout page.')
+    if (!workouts.length) return [...allWorkouts.values()].sort((a,b)=>a.start_time.localeCompare(b.start_time))
+    let added = 0
+    for (const raw of workouts) { const w = normalizeWorkout(raw); if(!allWorkouts.has(w.id)) added++; allWorkouts.set(w.id, w) }
+    if (!added) throw new Error('Hevy pagination did not advance.')
+    if (workouts.length < 5) return [...allWorkouts.values()].sort((a,b)=>a.start_time.localeCompare(b.start_time))
   }
-  return String(ts)
-}
-
-export async function fetchAllWorkoutsInternal(
-  accessToken: string,
-  username: string
-): Promise<HevyWorkout[]> {
-  const allWorkouts: HevyWorkout[] = []
-  let offset = 0
-
-  while (true) {
-    const res = await fetch(
-      `${BASE_URL}/user_workouts_paged?offset=${offset}&username=${username}`,
-      { headers: internalHeaders(accessToken) }
-    )
-
-    if (!res.ok) throw new Error(`Failed to fetch workouts at offset ${offset}`)
-
-    const data = await res.json()
-    const workouts = data.workouts || data || []
-
-    if (!Array.isArray(workouts) || workouts.length === 0) break
-
-    for (const w of workouts) {
-      const startTime = normalizeTimestamp(w.start_time)
-
-      allWorkouts.push({
-        id: w.id,
-        title: w.title || w.name || 'Untitled',
-        description: w.description || '',
-        start_time: startTime,
-        end_time: normalizeTimestamp(w.end_time),
-        updated_at: w.updated_at ? normalizeTimestamp(w.updated_at) : undefined,
-        created_at: w.created_at ? normalizeTimestamp(w.created_at) : undefined,
-        estimated_volume_kg: w.estimated_volume_kg,
-        exercises: (w.exercises || []).map((ex: any, exIdx: number) => ({
-          index: ex.index ?? exIdx,
-          title: ex.title || 'Unknown',
-          notes: ex.notes || '',
-          exercise_template_id: ex.exercise_template_id,
-          muscle_group: ex.muscle_group || ex.primary_muscle_group,
-          sets: (ex.sets || []).map((s: any, sIdx: number) => ({
-            index: s.index ?? sIdx,
-            set_type: s.set_type || s.type || 'normal',
-            weight_kg: s.weight_kg ?? null,
-            reps: s.reps ?? null,
-            rpe: s.rpe ?? null,
-            distance_meters: s.distance_meters ?? s.distance_km ? (s.distance_km * 1000) : null,
-            duration_seconds: s.duration_seconds ?? null,
-            prs: s.prs || s.personalRecords || [],
-          })),
-        })),
-      })
-    }
-
-    // Internal API pages by 5
-    offset += 5
-
-    // Safety: if we got fewer than 5, we're done
-    if (workouts.length < 5) break
-  }
-
-  allWorkouts.sort(
-    (a, b) => new Date(a.start_time).getTime() - new Date(b.start_time).getTime()
-  )
-
-  return allWorkouts
+  throw new Error('Hevy workout history exceeds the supported import size.')
 }

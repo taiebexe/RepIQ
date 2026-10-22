@@ -244,3 +244,13 @@ Each implementation phase ends with a small conventional English commit, a passi
 | Lighthouse, provider calls, public sharing, deployment | Not measured/exercised in Phase 0. No API keys supplied; no public snapshot or external write created. |
 
 The implementation should begin with Phase 1. The next new feature is the finished deterministic demo in Phase 2; keep the must-have feature order intact thereafter.
+
+## Execution log
+
+### Phase 1 — implemented
+
+- Added a pure `lib/metrics/` engine with explicit clock/timezone and unified estimates, effective-load volume, records, frequency, streaks, regression, secondary-muscle accounting, and progression suggestions. Existing cards use a compatibility facade over the engine.
+- Added Zod validation, template/measurement enrichment, bounded sequential pagination, incremental event reconciliation, timeouts/backoff, and explicit no-store policies. Internal assistance remains unavailable until source semantics can be verified; demo assistance will have an explicit known convention.
+- Corrected credential proxy copy, made API key the default, removed refresh-token persistence and reCAPTCHA reuse, sanitized failures, and added production shared request protection. See SECURITY.md.
+- Upgraded Next 14 to patched 15.5.28 without changing frameworks. Remaining dependency advisories are tracked for release review; no force upgrade was used.
+- Added noninteractive lint, strict typecheck, Vitest, Node 22 declaration, and PR CI. Initial verification: 47 unit/integration tests passed, including real numeric fixtures and mocked upstream failures. Production build results are recorded with the phase commit.

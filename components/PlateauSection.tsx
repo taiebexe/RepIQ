@@ -1,7 +1,6 @@
 'use client'
 
 import { PlateauSignal } from '@/lib/types'
-import { formatShortDate } from '@/lib/format'
 
 const TREND = {
   plateau: { label: 'Stalled', arrow: '→', className: 'text-caution' },
@@ -15,7 +14,7 @@ export default function PlateauSection({ plateaus }: { plateaus: PlateauSignal[]
       <div className="px-5 pb-4">
         <p className="text-[13px] font-medium text-ink">Nothing to flag</p>
         <p className="mt-1 text-[13px] text-muted">
-          None of your main lifts have stalled or dropped over their last five sessions.
+          No supported stall signal. At least four sessions across three weeks are needed.
         </p>
       </div>
     )
@@ -30,8 +29,9 @@ export default function PlateauSection({ plateaus }: { plateaus: PlateauSignal[]
             <div className="min-w-0">
               <p className="text-[13px] font-medium text-ink">{p.exercise}</p>
               <p className="mt-0.5 text-xs text-muted">
-                No meaningful gain in {p.sessionsStalled} sessions · best was {p.lastPRWeightKg} kg on{' '}
-                {formatShortDate(p.lastPRDate)}
+                {p.sessionsStalled} sessions over {p.weeks?.toFixed(1)} weeks · slope {p.slope?.toFixed(2)}%/wk · {p.confidence} confidence.
+                Best e1RM: {p.lastPRWeightKg.toFixed(1)} kg
+
               </p>
             </div>
             <span className={`shrink-0 text-xs font-medium ${trend.className}`}>

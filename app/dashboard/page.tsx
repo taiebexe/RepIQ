@@ -57,7 +57,7 @@ export default function Dashboard() {
     fetch('/api/hevy/workouts', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(body),
+      body: JSON.stringify({ ...body, timezone: Intl.DateTimeFormat().resolvedOptions().timeZone }),
     })
       .then((res) => {
         if (!res.ok) throw new Error('We couldn’t load your workouts from Hevy.')
@@ -144,7 +144,7 @@ export default function Dashboard() {
                 sub="Consecutive weeks"
               />
               <StatCard label="Session length" value={`${summary.avgSessionDurationMin} min`} sub="Average" />
-              <StatCard label="Frequency" value={`${summary.avgSessionsPerWeek}×`} sub="Sessions per week" />
+              <StatCard label="Frequency" value={`${summary.avgSessionsPerWeek}×`} sub="Sessions/week · last 12 weeks" />
             </div>
 
             <Card title="Training days" description="Last 12 months">

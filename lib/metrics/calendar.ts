@@ -1,0 +1,42 @@
+import { fromZonedTime } from 'date-fns-tz'
+import type { RangePreset } from './types'
+
+export const DAY = 86400000
+export function validTimezone(value: string): string {
+  try { new Intl.DateTimeFormat('en', { timeZone: value }).format(0); return value } catch { return 'UTC' }
+}
+const formatters = new Map<string, Intl.DateTimeFormat>()
+export function localDate(timestamp: string | number, timezone: string): string {
+  const zone = validTimezone(timezone)
+  let formatter = formatters.get(zone)
+  if (!formatter) { formatter = new Intl.DateTimeFormat('en-CA', { timeZone: zone, year: 'numeric', month: '2-digit', day: '2-digit' }); formatters.set(zone, formatter) }
+  const parts = formatter.formatToParts(new Date(timestamp))
+  const get = (type: string) => parts.find(p => p.type === type)?.value
+  return `${get('year')}-${get('month')}-${get('day')}`
+}
+export function addDays(date: string, days: number): string { return new Date(Date.parse(`${date}T12:00:00Z`) + days * DAY).toISOString().slice(0, 10) }
+export function daysBetween(a: string, b: string): number { return Math.round((Date.parse(b) - Date.parse(a)) / DAY) }
+export function monday(date: string): string {
+  const d = new Date(`${date}T12:00:00Z`)
+  return addDays(date, -((d.getUTCDay() + 6) % 7))
+}
+export function midnight(date: string, timezone: string): number { return fromZonedTime(`${date}T00:00:00`, validTimezone(timezone)).getTime() }
+export function isDate(value: string | null | undefined): value is string {
+  return !!value && /^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(Date.parse(value)) && new Date(value).toISOString().startsWith(value)
+}
+export function rangeFor(preset: RangePreset, now: string, timezone: string, first: string, customStart?: string, customEnd?: string) {
+  const today = localDate(now, timezone)
+  let end = today, start = first
+  if (preset === '4w' || preset === '12w') start = addDays(today, -(preset === '4w' ? 28 : 84) + 1)
+  if (preset === '6m' || preset === '1y') {
+    const date = new Date(`${today}T12:00:00Z`), day = date.getUTCDate()
+    date.setUTCDate(1); date.setUTCMonth(date.getUTCMonth() - (preset === '6m' ? 6 : 12))
+    const lastDay = new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth() + 1, 0)).getUTCDate()
+    date.setUTCDate(Math.min(day, lastDay)); start = addDays(date.toISOString().slice(0, 10), 1)
+  }
+  if (preset === 'custom' && isDate(customStart) && isDate(customEnd) && customStart <= customEnd) { start = customStart; end = customEnd > today ? today : customEnd }
+  // Bound rendering/work to ten years while preserving all legitimate imported history.
+  if (daysBetween(start, end) > 3660) start = addDays(end, -3660)
+  return { start, end }
+}
+export function previousRange(range: { start: string; end: string }) { const n = daysBetween(range.start, range.end) + 1; return { start: addDays(range.start, -n), end: addDays(range.start, -1) } }

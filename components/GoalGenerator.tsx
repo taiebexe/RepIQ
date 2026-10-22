@@ -10,7 +10,7 @@ export default function GoalGenerator({
   biometrics,
 }: {
   aiContext: string
-  topLifts: Record<string, any[]>
+  topLifts: Record<string, import('@/lib/types').LiftSession[]>
   biometrics?: { weightKg: number | null; heightCm: number | null; age: number | null; gender: string | null }
 }) {
   const [goals, setGoals] = useState<StrengthGoal[] | null>(null)

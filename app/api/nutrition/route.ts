@@ -1,9 +1,11 @@
+import { guard, apiError } from '@/lib/server/security'
 import { NextResponse } from 'next/server'
 import { aiComplete, hasAIProvider } from '@/lib/ai'
 import { NutritionHint } from '@/lib/types'
 
 export async function POST(req: Request) {
   try {
+    await guard(req, 'coach', 6)
     if (!hasAIProvider()) {
       return NextResponse.json({ error: 'No AI provider configured' }, { status: 503 })
     }
@@ -49,7 +51,6 @@ Be evidence-based. Use standard sports nutrition guidelines (1.6-2.2g protein/kg
     const parsed = JSON.parse(text)
     return NextResponse.json({ hints: parsed.hints as NutritionHint[] })
   } catch (err) {
-    const message = err instanceof Error ? err.message : 'Unknown error'
-    return NextResponse.json({ error: message }, { status: 500 })
+    return apiError(err)
   }
 }

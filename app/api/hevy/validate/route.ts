@@ -1,31 +1,12 @@
 import { NextResponse } from 'next/server'
-import { validateHevyKey } from '@/lib/hevy'
-
+import { z } from 'zod'
+import { hevyFetch } from '@/lib/hevy/http'
+import { guard, readJson, apiError, privateHeaders } from '@/lib/server/security'
 export async function POST(req: Request) {
   try {
-    const { apiKey } = await req.json()
-
-    if (!apiKey || typeof apiKey !== 'string') {
-      return NextResponse.json(
-        { valid: false, error: 'API key is required' },
-        { status: 400 }
-      )
-    }
-
-    const valid = await validateHevyKey(apiKey)
-
-    if (valid) {
-      return NextResponse.json({ valid: true })
-    } else {
-      return NextResponse.json({
-        valid: false,
-        error: 'Invalid API key. Check your key at hevy.com/settings',
-      })
-    }
-  } catch {
-    return NextResponse.json(
-      { valid: false, error: 'Failed to validate API key' },
-      { status: 500 }
-    )
-  }
+    await guard(req, 'validate', 8)
+    const { apiKey } = await readJson(req, z.object({ apiKey: z.string().trim().min(1).max(300) }))
+    await hevyFetch('https://api.hevyapp.com/v1/workouts/count', { headers: { 'api-key': apiKey } })
+    return NextResponse.json({ valid: true }, { headers: privateHeaders })
+  } catch (err) { return apiError(err) }
 }

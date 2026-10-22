@@ -1,9 +1,11 @@
+import { guard, apiError } from '@/lib/server/security'
 import { NextResponse } from 'next/server'
 import { aiComplete, hasAIProvider } from '@/lib/ai'
 import { StrengthGoal } from '@/lib/types'
 
 export async function POST(req: Request) {
   try {
+    await guard(req, 'coach', 6)
     if (!hasAIProvider()) {
       return NextResponse.json({ error: 'No AI provider configured' }, { status: 503 })
     }
@@ -13,7 +15,7 @@ export async function POST(req: Request) {
     const liftSummary = Object.entries(topLifts || {})
       .slice(0, 6)
       .map(([name, sessions]) => {
-        const s = sessions as any[]
+        const s = sessions as import('@/lib/types').LiftSession[]
         if (!s.length) return `- ${name}: no data`
         const last = s[s.length - 1]
         return `- ${name}: current est. 1RM = ${last.estimated1RM}kg (${s.length} sessions)`
@@ -57,7 +59,6 @@ Be realistic. Under-promise, over-deliver. Base targets on their actual rate of 
     const parsed = JSON.parse(text)
     return NextResponse.json({ goals: parsed.goals as StrengthGoal[] })
   } catch (err) {
-    const message = err instanceof Error ? err.message : 'Unknown error'
-    return NextResponse.json({ error: message }, { status: 500 })
+    return apiError(err)
   }
 }

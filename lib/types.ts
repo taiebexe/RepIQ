@@ -37,6 +37,10 @@ export interface HevyExercise {
   exercise_template_id?: string
   supersets_id?: number | null
   muscle_group?: string
+  secondary_muscles?: string[]
+  equipment?: string
+  exercise_type?: string
+  assistance_verified?: boolean
   sets: HevySet[]
 }
 
@@ -73,6 +77,9 @@ export interface FrequencyDay {
 
 export interface PlateauSignal {
   exercise: string
+  slope?: number | null
+  weeks?: number
+  confidence?: string
   sessionsStalled: number
   lastPRDate: string
   lastPRWeightKg: number

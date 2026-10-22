@@ -20,6 +20,7 @@ export default function ProgressChart({
   }
 
   const sessions = topLifts[selected] || []
+  const chartData = sessions.flatMap((s, i) => { const point = { ...s, timestamp: Date.parse(s.date), rolling: sessions.slice(Math.max(0, i - 3), i + 1).reduce((a, p) => a + p.estimated1RM, 0) / Math.min(4, i + 1) }; return i && Date.parse(s.date) - Date.parse(sessions[i - 1].date) > 14 * 86400000 ? [{ timestamp: Date.parse(s.date) - 1, estimated1RM: null, rolling: null }, point] : [point] })
   const firstRM = sessions[0]?.estimated1RM || 0
   const lastRM = sessions[sessions.length - 1]?.estimated1RM || 0
   const bestRM = Math.max(...sessions.map((s) => s.estimated1RM), 0)
@@ -75,9 +76,9 @@ export default function ProgressChart({
 
       <div className="mt-4 -ml-2">
         <ResponsiveContainer width="100%" height={240}>
-          <LineChart data={sessions} margin={{ top: 8, right: 8, bottom: 0, left: 0 }}>
+          <LineChart data={chartData} margin={{ top: 8, right: 8, bottom: 0, left: 0 }}>
             <CartesianGrid {...gridProps} />
-            <XAxis dataKey="date" {...axisProps} tickFormatter={formatShortDate} minTickGap={32} />
+            <XAxis dataKey="timestamp" type="number" scale="time" domain={['dataMin', 'dataMax']} {...axisProps} tickFormatter={(v) => formatShortDate(new Date(v).toISOString())} minTickGap={32} />
             <YAxis
               {...axisProps}
               width={52}
@@ -87,21 +88,24 @@ export default function ProgressChart({
             <Tooltip
               cursor={cursorLine}
               content={
-                <ChartTooltip labelFormatter={formatLongDate} valueFormatter={(v) => `${v} kg`} />
+                <ChartTooltip labelFormatter={(v) => formatLongDate(new Date(Number(v)).toISOString())} valueFormatter={(v) => `${v} kg`} />
               }
             />
             <Line
-              type="monotone"
+              type="linear"
               dataKey="estimated1RM"
               name="Est. 1RM"
               stroke={colors.accent}
               strokeWidth={2}
-              dot={sessions.length <= 24 ? { r: 3, fill: colors.accent, strokeWidth: 0 } : false}
+              isAnimationActive={false}
+              dot={{ r: 2, fill: colors.accent, strokeWidth: 0 }}
               activeDot={{ r: 4.5, fill: colors.accent, stroke: colors.surface, strokeWidth: 2 }}
             />
+            <Line type="linear" dataKey="rolling" name="4-session mean" stroke={colors.muted} dot={false} strokeDasharray="4 4" isAnimationActive={false} />
           </LineChart>
         </ResponsiveContainer>
       </div>
+      <details className="mt-3 text-xs text-muted"><summary className="cursor-pointer">View chart data</summary><div className="overflow-x-auto"><table className="mt-2 w-full text-left tnum"><caption className="sr-only">Estimated one-rep maximum per session</caption><thead><tr><th>Date</th><th>e1RM (kg)</th><th>Top set load (kg)</th><th>Volume (kg)</th></tr></thead><tbody>{sessions.map((s,i)=><tr key={i}><td>{s.date}</td><td>{s.estimated1RM.toFixed(1)}</td><td>{s.maxWeightKg}</td><td>{s.totalVolumeKg}</td></tr>)}</tbody></table></div></details>
     </div>
   )
 }

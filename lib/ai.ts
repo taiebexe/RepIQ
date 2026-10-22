@@ -42,8 +42,8 @@ export async function aiComplete(
 
       const result = await chat.sendMessage(lastMessage)
       return result.response.text()
-    } catch (err) {
-      console.error('[AI] Gemini error:', err instanceof Error ? err.message : err)
+    } catch {
+      console.error('[AI] Gemini request failed')
     }
   }
 
@@ -62,8 +62,8 @@ export async function aiComplete(
         })),
       })
       return response.content[0].type === 'text' ? response.content[0].text : null
-    } catch (err) {
-      console.error('[AI] Anthropic error:', err instanceof Error ? err.message : err)
+    } catch {
+      console.error('[AI] Anthropic request failed')
     }
   }
 
@@ -84,8 +84,8 @@ export async function aiComplete(
         ],
       })
       return response.choices[0]?.message?.content || null
-    } catch (err) {
-      console.error('[AI] OpenAI error:', err instanceof Error ? err.message : err)
+    } catch {
+      console.error('[AI] OpenAI request failed')
     }
   }
 

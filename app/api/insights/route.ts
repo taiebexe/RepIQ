@@ -1,9 +1,11 @@
+import { guard, apiError } from '@/lib/server/security'
 import { NextResponse } from 'next/server'
 import { generateInsights } from '@/lib/insights'
 import { PlateauSignal } from '@/lib/types'
 
 export async function POST(req: Request) {
   try {
+    await guard(req, 'coach', 6)
     const { aiContext, plateaus } = (await req.json()) as {
       aiContext: string
       plateaus: PlateauSignal[]
@@ -19,7 +21,6 @@ export async function POST(req: Request) {
     const insights = await generateInsights(aiContext, plateaus || [])
     return NextResponse.json({ insights })
   } catch (err) {
-    const message = err instanceof Error ? err.message : 'Unknown error'
-    return NextResponse.json({ error: message }, { status: 500 })
+    return apiError(err)
   }
 }

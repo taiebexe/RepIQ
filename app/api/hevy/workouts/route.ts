@@ -1,88 +1,27 @@
 import { NextResponse } from 'next/server'
-import { fetchAllWorkouts } from '@/lib/hevy'
-import { fetchAllWorkoutsInternal, fetchUserBiometrics } from '@/lib/hevy-internal'
-import {
-  getTopLifts,
-  getWeeklyVolume,
-  getTrainingFrequency,
-  detectPlateaus,
-  getSummaryStats,
-  buildAIContext,
-  extractRecentPRs,
-  getMuscleDistribution,
-  getSessionDurations,
-  getWeeklyVolumeTrend,
-  getRepRangeBreakdown,
-  getTimeOfDay,
-  getExerciseRanking,
-} from '@/lib/analytics'
-import { AuthType, UserBiometrics } from '@/lib/types'
-
+import { z } from 'zod'
+import { syncPublic } from '@/lib/hevy/public'
+import { fetchAllWorkoutsInternal } from '@/lib/hevy-internal'
+import { analyze } from '@/lib/analytics'
+import { datasetSchema } from '@/lib/domain/normalize'
+import { guard, readJson, apiError, privateHeaders } from '@/lib/server/security'
+import { validTimezone, type Dataset } from '@/lib/metrics'
+const schema = z.object({ authType: z.enum(['api_key', 'credentials']).default('api_key'), apiKey: z.string().max(300).optional(), accessToken: z.string().max(10000).optional(), username: z.string().max(300).optional(), timezone: z.string().max(100).default('UTC'), estimator: z.enum(['epley', 'brzycki', 'average']).default('epley'), manualBodyweight: z.number().positive().max(600).optional(), previous: datasetSchema.optional() })
+export const maxDuration = 60
 export async function POST(req: Request) {
   try {
-    const body = await req.json()
-    const authType: AuthType = body.authType || 'api_key'
-
-    let workouts
-    let biometrics: UserBiometrics | undefined
-
-    if (authType === 'credentials') {
-      const { accessToken, username } = body
-      if (!accessToken || !username) {
-        return NextResponse.json(
-          { error: 'Access token and username are required' },
-          { status: 400 }
-        )
-      }
-      const [w, bio] = await Promise.all([
-        fetchAllWorkoutsInternal(accessToken, username),
-        fetchUserBiometrics(accessToken),
-      ])
-      workouts = w
-      biometrics = bio
+    await guard(req, 'sync', 4)
+    const body = await readJson(req, schema, 8_000_000)
+    let dataset: Dataset
+    if (body.authType === 'credentials') {
+      if (!body.accessToken || !body.username) throw new Error('Missing session')
+      dataset = { workouts: await fetchAllWorkoutsInternal(body.accessToken, body.username), bodyweights: [], warnings: ['Internal Hevy integration: metadata and dated bodyweight may be unavailable.'], syncedAt: new Date().toISOString() }
     } else {
-      const { apiKey } = body
-      if (!apiKey) {
-        return NextResponse.json(
-          { error: 'API key is required' },
-          { status: 400 }
-        )
-      }
-      workouts = await fetchAllWorkouts(apiKey)
+      if (!body.apiKey) throw new Error('Missing key')
+      // Cached workouts are validated by the client cache loader and treated as untrusted metric input only.
+      dataset = await syncPublic(body.apiKey, body.previous)
     }
-
-    const summary = getSummaryStats(workouts)
-    const topLifts = getTopLifts(workouts)
-    const weeklyVolume = getWeeklyVolume(workouts)
-    const frequency = getTrainingFrequency(workouts)
-    const plateaus = detectPlateaus(workouts)
-    const aiContext = buildAIContext(workouts)
-    const recentPRs = extractRecentPRs(workouts)
-    const muscleDistribution = getMuscleDistribution(workouts)
-    const sessionDurations = getSessionDurations(workouts)
-    const weeklyVolumeTrend = getWeeklyVolumeTrend(workouts)
-    const repRanges = getRepRangeBreakdown(workouts)
-    const timeOfDay = getTimeOfDay(workouts)
-    const exerciseRanking = getExerciseRanking(workouts)
-
-    return NextResponse.json({
-      summary,
-      topLifts,
-      weeklyVolume,
-      frequency,
-      plateaus,
-      aiContext,
-      recentPRs,
-      muscleDistribution,
-      sessionDurations,
-      weeklyVolumeTrend,
-      repRanges,
-      timeOfDay,
-      exerciseRanking,
-      biometrics,
-    })
-  } catch (err) {
-    const message = err instanceof Error ? err.message : 'Unknown error'
-    return NextResponse.json({ error: message }, { status: 500 })
-  }
+    const context = { now: new Date().toISOString(), timezone: validTimezone(body.timezone), estimator: body.estimator, bodyweights: dataset.bodyweights, manualBodyweight: body.manualBodyweight }
+    return NextResponse.json({ ...analyze(dataset.workouts, context), dataset }, { headers: privateHeaders })
+  } catch (err) { return apiError(err) }
 }
