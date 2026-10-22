@@ -1,6 +1,7 @@
 'use client'
 
 import { useState, useEffect, FormEvent } from 'react'
+import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { Button, Logo, SegmentedControl, Spinner } from '@/components/ui'
 
@@ -126,7 +127,7 @@ export default function Home() {
         </a>
       </header>
 
-      <main className="mx-auto grid w-full max-w-6xl flex-1 content-center gap-10 px-6 py-10 lg:grid-cols-[1fr_400px] lg:gap-x-20 lg:gap-y-0">
+      <main className="mx-auto grid w-full max-w-6xl flex-1 content-start gap-10 px-6 pb-10 pt-8 sm:pt-16 lg:grid-cols-[1fr_400px] lg:gap-x-20 lg:gap-y-0">
         {/* Intro */}
         <div className="max-w-xl lg:self-end">
           <h1 className="text-[2.5rem] font-semibold leading-[1.1] tracking-[-0.03em] text-ink sm:text-5xl">
@@ -137,6 +138,7 @@ export default function Home() {
             muscle group, estimated one-rep maxes, plateaus, and personal records — across
             every session you&apos;ve logged.
           </p>
+          <div className="mt-7"><Link href="/dashboard?demo=1" className="inline-flex items-center gap-4 rounded-md bg-accent px-5 py-3 text-sm font-semibold text-canvas transition-colors hover:bg-accent-hover">Try with demo data <span aria-hidden="true">↗</span></Link><p className="mt-3 text-xs text-muted">18 months of realistic training. No account needed.</p></div>
         </div>
 
         {/* Sign in — sits beside the intro on desktop, right after the headline on mobile */}

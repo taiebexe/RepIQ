@@ -2,8 +2,11 @@ import { fromZonedTime } from 'date-fns-tz'
 import type { RangePreset } from './types'
 
 export const DAY = 86400000
+const validated = new Map<string, string>()
 export function validTimezone(value: string): string {
-  try { new Intl.DateTimeFormat('en', { timeZone: value }).format(0); return value } catch { return 'UTC' }
+  if (validated.has(value)) return validated.get(value)!
+  if (validated.size > 100) validated.clear()
+  try { new Intl.DateTimeFormat('en', { timeZone: value }).format(0); validated.set(value, value); return value } catch { validated.set(value, 'UTC'); return 'UTC' }
 }
 const formatters = new Map<string, Intl.DateTimeFormat>()
 export function localDate(timestamp: string | number, timezone: string): string {

@@ -254,3 +254,10 @@ The implementation should begin with Phase 1. The next new feature is the finish
 - Corrected credential proxy copy, made API key the default, removed refresh-token persistence and reCAPTCHA reuse, sanitized failures, and added production shared request protection. See SECURITY.md.
 - Upgraded Next 14 to patched 15.5.28 without changing frameworks. Remaining dependency advisories are tracked for release review; no force upgrade was used.
 - Added noninteractive lint, strict typecheck, Vitest, Node 22 declaration, and PR CI. Initial verification: 47 unit/integration tests passed, including real numeric fixtures and mocked upstream failures. Production build results are recorded with the phase commit.
+
+### Phase 2 — implemented
+
+- Added a fixed-seed 252-session demo (18 months, 15 lifts, deloads, plateaus, a 3-week vacation, dated bodyweight, and known synthetic assistance semantics). Golden totals cover 3,630 working sets, 1,710,616 kg rounded volume, 670 typed improvement records, and a 43-week streak; a first-session bench fixture is also hand-checked.
+- Added independent routes, shared per-tab normalized dataset/cache, safe session loading/signout, settings, refined hero/demo entry, and responsive product shell. No Hevy or provider calls are required for demo exploration.
+- Removed duplicated progression/rep-range surfaces from Overview. All retained charts have exact-value tables and reduced-motion behavior.
+- Verification: strict typecheck/lint/unit tests and production build passed; 4 Playwright cases passed on desktop and 375 px, checking demo entry, no credential/provider calls, navigation/history/reload, tables, and overflow. Collaborative-browser review completed on desktop and mobile.

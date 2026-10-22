@@ -57,3 +57,25 @@
 .recharts-sector:focus {
   outline: none;
 }
+
+@layer components {
+  .eyebrow { @apply text-[10px] font-medium tracking-[0.15em] text-muted; }
+  .nav-link { @apply flex items-center gap-3 rounded-md px-3 py-2.5 text-[13px] text-muted transition-colors hover:bg-raised hover:text-ink; }
+  .nav-active { @apply bg-raised text-ink; box-shadow: inset 2px 0 #e8642c; }
+  .kpi-grid { @apply grid grid-cols-2 gap-px overflow-hidden rounded-lg border border-line bg-line xl:grid-cols-4; }
+  .kpi { @apply bg-surface p-4 sm:p-5; }
+  .data-table { @apply w-full text-left text-[13px]; }
+  .data-table th { @apply whitespace-nowrap border-b border-line px-3 py-3 text-[11px] font-medium text-muted first:pl-0 last:pr-0; }
+  .data-table td { @apply border-b border-line/60 px-3 py-3 first:pl-0 last:pr-0; }
+  .data-table tr:last-child td { @apply border-b-0; }
+  .data-table tbody tr:hover { @apply bg-raised/30; }
+  .signal { @apply whitespace-nowrap text-[11px] font-medium; }
+  .settings { @apply max-w-sm rounded-md border border-line bg-surface px-3 py-2 text-xs text-muted; }
+  .settings summary { @apply flex cursor-pointer items-center gap-5 text-xs text-ink-2; }
+  .skip-link { @apply fixed left-4 top-4 z-50 -translate-y-24 rounded bg-accent px-4 py-3 text-canvas focus:translate-y-0; }
+}
+body { font-variant-numeric: tabular-nums; }
+.recharts-surface:focus-visible, .recharts-wrapper:focus-visible { outline: 2px solid #e8642c; outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
+}
