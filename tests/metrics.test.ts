@@ -54,3 +54,9 @@ it('aggregates multiple local-day sessions, with volume-based intensity and exac
  const {workoutTotals,heatLevel}=await import('../lib/metrics');const a=workout('2026-10-19T08:00:00Z'),b=workout('2026-10-19T18:00:00Z',exercise([set(100,10)]),'second');const m=computeMetrics([a,b],context),day=m.days.find(d=>d.date==='2026-10-19')!
  expect(day.count).toBe(2);expect(day.workoutIds).toHaveLength(2);expect(day.volume).toBe(1600);expect(workoutTotals(a,context).volume+workoutTotals(b,context).volume).toBe(day.volume);expect(heatLevel(200,1000)).toBe(1);expect(heatLevel(900,1000)).toBe(4);expect(heatLevel(0,1000)).toBe(0)
 })
+it('uses only complete weeks for muscle guidelines and treats missing effort as estimated',async()=>{
+ const {muscleIntelligence}=await import('../lib/metrics');const ctx={...context,range:{start:'2026-10-01',end:'2026-10-22'}}
+ const w=[workout('2026-10-02T12:00:00Z'),workout('2026-10-05T12:00:00Z',exercise([set(60,10,{rpe:5}),set(60,10,{rpe:null})])),workout('2026-10-19T12:00:00Z')]
+ const intel=muscleIntelligence(w,ctx);expect(intel.completeWeeks).toBe(2);expect(intel.rows.find(r=>r.muscle==='chest')?.weekly).toBe(0.5);expect(intel.rows.find(r=>r.muscle==='chest')?.current).toBe(1);expect(intel.unratedSets).toBe(1)
+ expect(muscleIntelligence(w,{...context,range:{start:'2026-10-19',end:'2026-10-22'}}).rows[0].weekly).toBeNull()
+})

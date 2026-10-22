@@ -72,7 +72,7 @@ export function frequency(workouts: HevyWorkout[], start: string, end: string, t
 export function muscleSets(workouts: HevyWorkout[], weeks: number): MuscleMetric[] {
   const groups: Record<string,{direct:number;secondary:number}> = {}
   for(const w of workouts) for(const ex of w.exercises) {
-    const sets=ex.sets.filter(working).length, primary=muscle(ex)
+    const sets=ex.sets.filter(s=>working(s)&&(s.rpe==null||s.rpe>=6)).length, primary=muscle(ex)
     groups[primary]??={direct:0,secondary:0};groups[primary].direct+=sets
     for(const secondary of new Set(ex.secondary_muscles||[])) if(secondary!==primary) {groups[secondary]??={direct:0,secondary:0};groups[secondary].secondary+=sets*0.5}
   }
@@ -152,3 +152,15 @@ export function repRangesFor(metrics:Metrics){
  return ranges.map(r=>{const count=sets.filter(s=>s.set.reps!>=r.low&&s.set.reps!<=r.high).length;return {range:r.label,count,percentage:sets.length?Math.round(count/sets.length*1000)/10:0}})
 }
 export function heatLevel(volume:number,max:number):number {return volume<=0||max<=0?0:Math.min(4,Math.max(1,Math.ceil(volume/max*4)))}
+
+export const hardSet=(set:HevySet)=>working(set)&&(set.rpe==null||set.rpe>=6)
+export function muscleIntelligence(workouts:HevyWorkout[],context:MetricContext){
+ const range=context.range||{start:addDays(localDate(context.now,context.timezone),-83),end:localDate(context.now,context.timezone)},lastWeek=monday(range.end),complete=new Set<string>()
+ for(let d=monday(range.start);addDays(d,7)<=range.end;d=addDays(d,7))if(d>=range.start)complete.add(d)
+ const selected=workouts.filter(w=>{const d=localDate(w.start_time,context.timezone);return d>=range.start&&d<=range.end&&Date.parse(w.start_time)<=Date.parse(context.now)})
+ const completed=selected.filter(w=>complete.has(monday(localDate(w.start_time,context.timezone))))
+ const current=muscleSets(selected.filter(w=>monday(localDate(w.start_time,context.timezone))===lastWeek),1)
+ const averages=muscleSets(completed,complete.size),allMuscles=new Set([...averages.map(m=>m.muscle),...current.map(m=>m.muscle)])
+ const rows=[...allMuscles].map(muscle=>{const row=averages.find(m=>m.muscle===muscle);const weekly=complete.size?(row?.sets||0)/complete.size:null;return {muscle,direct:row?.direct||0,secondary:row?.secondary||0,weekly,current:current.find(m=>m.muscle===muscle)?.sets||0,status:weekly==null?'Insufficient weeks':weekly<10?'Below guideline':weekly>20?'Above guideline':'Within guideline'}}).sort((a,b)=>(b.weekly||0)-(a.weekly||0))
+ return {rows,completeWeeks:complete.size,currentWeek:lastWeek,unratedSets:selected.reduce((a,w)=>a+w.exercises.reduce((b,e)=>b+e.sets.filter(s=>hardSet(s)&&s.rpe==null).length,0),0)}
+}
