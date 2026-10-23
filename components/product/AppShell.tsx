@@ -7,7 +7,7 @@ import { Logo,Button,Skeleton } from '@/components/ui'
 import { computeMetrics,localDate,rangeFor,type Dataset,type MetricContext,type Metrics,type Estimator,type Goal,type RangePreset,previousRange,midnight,addDays,validTimezone } from '@/lib/metrics'
 import { DEMO_NOW } from '@/lib/demo'
 import { datasetSchema } from '@/lib/domain/normalize'
-const authSchema=z.discriminatedUnion('type',[z.object({type:z.literal('api_key'),apiKey:z.string().min(1),username:z.string().optional()}),z.object({type:z.literal('credentials'),accessToken:z.string().min(1),username:z.string().min(1),expiresAt:z.number().optional()})])
+const authSchema=z.discriminatedUnion('type',[z.object({type:z.literal('api_key'),apiKey:z.string().min(1),username:z.string().optional()}),z.object({type:z.literal('credentials'),accessToken:z.string().min(1),username:z.string().min(1),expiresAt:z.union([z.number(),z.string(),z.null()]).optional().transform(v=>v==null?undefined:typeof v==='number'?v:(Number.isFinite(Number(v))?Number(v):Date.parse(v)||undefined))})])
 const settingsSchema=z.object({estimator:z.enum(['epley','brzycki','average']).default('epley'),bodyweight:z.number().positive().max(600).optional(),goal:z.enum(['strength','hypertrophy','general']).default('hypertrophy'),increment:z.number().positive().max(25).default(2.5)})
 export type Settings=z.infer<typeof settingsSchema>
 interface Analysis {dataset:Dataset;metrics:Metrics;context:MetricContext;demo:boolean;settings:Settings;setSettings:(s:Settings)=>void;href:(path:string)=>string;sync:()=>void;syncing:boolean;preset:RangePreset;compare:boolean;previous:Metrics|null;previousObserved:boolean;updateUrl:(values:Record<string,string|null>)=>void}
@@ -18,7 +18,10 @@ const pending=new Map<string,Promise<Dataset>>()
 const NAV=[['/dashboard','Overview','01'],['/exercises','Exercises','02'],['/records','Records','03'],['/coach','Coach','04']]
 async function identity(value:string){return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(value)))).map(n=>n.toString(16).padStart(2,'0')).join('')}
 async function loadLive(authString:string,refresh=false){
- const auth=authSchema.parse(JSON.parse(authString)),key=await identity(authString)
+ let parsedAuth:unknown=null;try{parsedAuth=JSON.parse(authString)}catch{/* Handled below. */}
+ const checked=authSchema.safeParse(parsedAuth)
+ if(!checked.success){sessionStorage.removeItem('hevy_auth');sessionStorage.removeItem('repiq_dataset');throw new Error('Your session is no longer valid. Please sign in again.')}
+ const auth=checked.data,key=await identity(authString)
  if(!cache.has(key)){try{const parsed=JSON.parse(sessionStorage.getItem('repiq_dataset')||'null');if(parsed?.identity===key)cache.set(key,datasetSchema.parse(parsed.dataset))}catch{sessionStorage.removeItem('repiq_dataset')}}
  if(!refresh&&cache.has(key))return cache.get(key)!
  if(pending.has(key))return pending.get(key)!

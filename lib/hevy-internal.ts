@@ -17,6 +17,18 @@ function internalHeaders(accessToken?: string): HeadersInit {
   return h
 }
 
+/** Hevy may send expiry as epoch seconds, epoch ms, or an ISO date string. Normalize to epoch ms. */
+export function toEpochMs(value: unknown): number | undefined {
+  if (typeof value === 'number' && Number.isFinite(value)) return value < 1e12 ? value * 1000 : value
+  if (typeof value === 'string' && value.trim()) {
+    const n = Number(value)
+    if (Number.isFinite(n)) return toEpochMs(n)
+    const parsed = Date.parse(value)
+    if (Number.isFinite(parsed)) return parsed
+  }
+  return undefined
+}
+
 export async function loginWithCredentials(
   emailOrUsername: string,
   password: string,
@@ -47,7 +59,7 @@ export async function loginWithCredentials(
     access_token: data.access_token || data.auth_token,
     refresh_token: data.refresh_token,
     user_id: data.user_id,
-    expires_at: data.expires_at,
+    expires_at: toEpochMs(data.expires_at),
     username: data.username,
   }
 }
@@ -68,7 +80,7 @@ export async function refreshToken(
     access_token: data.access_token || data.auth_token,
     refresh_token: data.refresh_token,
     user_id: data.user_id,
-    expires_at: data.expires_at,
+    expires_at: toEpochMs(data.expires_at),
   }
 }
 

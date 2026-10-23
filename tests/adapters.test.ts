@@ -70,3 +70,11 @@ it('passes Hevy error messages through with a sensible status',async()=>{
  expect(apiError(new HevyError(500,'Hevy could not complete this request.')).status).toBe(502)
  expect(apiError(new HevyError(429,'Hevy rate limit reached. Try again shortly.')).status).toBe(429)
 })
+it('normalizes Hevy session expiry to epoch milliseconds',async()=>{
+ const { toEpochMs }=await import('../lib/hevy-internal')
+ expect(toEpochMs('2026-10-30T09:46:00.000Z')).toBe(Date.parse('2026-10-30T09:46:00.000Z'))
+ expect(toEpochMs(1793353560)).toBe(1793353560000)
+ expect(toEpochMs(1793353560000)).toBe(1793353560000)
+ expect(toEpochMs('1793353560')).toBe(1793353560000)
+ expect(toEpochMs(null)).toBeUndefined();expect(toEpochMs('soon')).toBeUndefined()
+})
