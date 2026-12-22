@@ -63,7 +63,7 @@ function hevyStatus(status: number) {
   return 502
 }
 
-export function apiError(err: unknown) {
+export function resolveApiError(err: unknown): { status: number; message: string } {
   let status = 502
   let message = 'The request could not be completed. Please retry.'
   if (err instanceof RequestError) {
@@ -77,5 +77,10 @@ export function apiError(err: unknown) {
     // Log only the message: never the request body, which can contain credentials.
     console.error('[repiq] Unexpected API error:', err instanceof Error ? err.message : String(err))
   }
+  return { status, message }
+}
+
+export function apiError(err: unknown) {
+  const { status, message } = resolveApiError(err)
   return NextResponse.json({ error: message }, { status, headers: { ...privateHeaders, ...(status === 429 ? { 'Retry-After': '60' } : {}) } })
 }

@@ -39,3 +39,15 @@ test('rich overview offers progression, training patterns, and volume-based work
 test('muscle map and weekly-set table share accessible evidence',async({page})=>{
  await page.goto('/dashboard?demo=1');await expect(page.getByRole('heading',{name:'Weekly muscle volume',exact:true})).toBeVisible();const map=page.getByRole('group',{name:/Original front and back muscle map/});const chest=map.getByRole('button',{name:/Front chest:/}).first();await chest.focus();await page.keyboard.press('Enter');await expect(chest).toHaveAttribute('aria-pressed','true');await expect(page.getByRole('table',{name:'Weekly estimated hard sets'})).toBeVisible();await expect(page.getByText(/broad hypertrophy guideline/)).toBeVisible();expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true)
 })
+test('exercises filters, records pagination, and computed coach work smoothly on desktop and mobile',async({page})=>{
+ await page.goto('/exercises?demo=1&range=all')
+ await page.getByRole('button',{name:'chest',exact:true}).click();await expect(page.getByRole('link',{name:/Bench Press \(Barbell\)/})).toBeVisible()
+ await page.getByLabel('Sort exercises').selectOption('e1rm');await expect(page.getByRole('table',{name:'Exercise metrics'})).toBeVisible()
+ await page.goto('/records?demo=1&range=all')
+ await expect(page.getByRole('button',{name:'Show 25 more'})).toBeVisible()
+ await page.getByRole('button',{name:'Estimated 1RM',exact:true}).click();await expect(page.getByRole('table',{name:'Personal records'})).toBeVisible()
+ await page.goto('/coach?demo=1&range=12w')
+ await expect(page.getByRole('heading',{name:'Next-session targets',exact:true})).toBeVisible()
+ await expect(page.getByRole('heading',{name:'Volume balance check',exact:true})).toBeVisible()
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true)
+})

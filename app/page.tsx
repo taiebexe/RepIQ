@@ -4,6 +4,7 @@ import { useState, useEffect, FormEvent } from 'react'
 import Link from 'next/link'
 import { useRouter } from 'next/navigation'
 import { Button, Logo, SegmentedControl, Spinner } from '@/components/ui'
+import { prefetchLive } from '@/lib/client/session'
 
 type LoginTab = 'credentials' | 'api_key'
 
@@ -51,15 +52,14 @@ export default function Home() {
         return
       }
 
-      sessionStorage.setItem(
-        'hevy_auth',
-        JSON.stringify({
-          type: 'credentials',
-          accessToken: data.accessToken,
-          expiresAt: data.expiresAt,
-          username: data.username,
-        })
-      )
+      const authPayload = JSON.stringify({
+        type: 'credentials',
+        accessToken: data.accessToken,
+        expiresAt: data.expiresAt,
+        username: data.username,
+      })
+      sessionStorage.setItem('hevy_auth', authPayload)
+      prefetchLive(authPayload)
 
       setPassword('')
       router.push('/dashboard')
@@ -88,13 +88,12 @@ export default function Home() {
       const data = await res.json()
 
       if (data.valid) {
-        sessionStorage.setItem(
-          'hevy_auth',
-          JSON.stringify({
-            type: 'api_key',
-            apiKey: apiKey.trim(),
-          })
-        )
+        const authPayload = JSON.stringify({
+          type: 'api_key',
+          apiKey: apiKey.trim(),
+        })
+        sessionStorage.setItem('hevy_auth', authPayload)
+        prefetchLive(authPayload)
         router.push('/dashboard')
       } else {
         setError(data.error || 'That API key was not accepted.')
@@ -233,10 +232,15 @@ export default function Home() {
                 {loading && <Spinner className="h-3.5 w-3.5" />}
                 {loading
                   ? tab === 'credentials'
-                    ? 'Signing in…'
+                    ? 'Signing in to Hevy…'
                     : 'Checking key…'
                   : 'Continue'}
               </Button>
+              {loading && tab === 'credentials' && (
+                <p className="text-center text-xs text-muted">
+                  Completing Hevy sign-in — this usually takes a few seconds.
+                </p>
+              )}
             </form>
 
             <p className="mt-5 border-t border-line pt-4 text-xs leading-relaxed text-muted">

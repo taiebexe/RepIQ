@@ -111,18 +111,105 @@ export async function fetchUserBiometrics(accessToken: string): Promise<UserBiom
   }
 }
 
-export async function fetchAllWorkoutsInternal(accessToken: string, username: string): Promise<HevyWorkout[]> {
+export interface InternalSyncOptions {
+  onProgress?: (info: { loaded: number }) => void
+  onPartial?: (workouts: HevyWorkout[]) => void
+}
+
+const INTERNAL_PAGE_SIZE = 5
+const INTERNAL_WAVE_CONCURRENCY = 5
+
+async function fetchWorkoutPageInternal(
+  accessToken: string,
+  username: string,
+  offset: number,
+  signal?: AbortSignal
+): Promise<unknown[]> {
+  const res = await hevyFetch(
+    `${BASE_URL}/user_workouts_paged?offset=${offset}&username=${encodeURIComponent(username)}`,
+    { headers: internalHeaders(accessToken), signal }
+  )
+  const data: unknown = await res.json()
+  const workouts = Array.isArray(data)
+    ? data
+    : data && typeof data === 'object' && 'workouts' in data
+      ? (data as { workouts: unknown }).workouts
+      : null
+  if (!Array.isArray(workouts)) throw new Error('Hevy returned an invalid workout page.')
+  return workouts
+}
+
+function sortedWorkouts(map: Map<string, HevyWorkout>): HevyWorkout[] {
+  return [...map.values()].sort((a, b) => a.start_time.localeCompare(b.start_time))
+}
+
+export async function fetchAllWorkoutsInternal(
+  accessToken: string,
+  username: string,
+  options?: InternalSyncOptions
+): Promise<HevyWorkout[]> {
   const allWorkouts = new Map<string, HevyWorkout>()
-  for (let offset = 0; offset < 50000; offset += 5) {
-    const res = await hevyFetch(`${BASE_URL}/user_workouts_paged?offset=${offset}&username=${encodeURIComponent(username)}`, { headers: internalHeaders(accessToken) })
-    const data: unknown = await res.json()
-    const workouts = Array.isArray(data) ? data : data && typeof data === 'object' && 'workouts' in data ? data.workouts : null
-    if (!Array.isArray(workouts)) throw new Error('Hevy returned an invalid workout page.')
-    if (!workouts.length) return [...allWorkouts.values()].sort((a,b)=>a.start_time.localeCompare(b.start_time))
-    let added = 0
-    for (const raw of workouts) { const w = normalizeWorkout(raw); if(!allWorkouts.has(w.id)) added++; allWorkouts.set(w.id, w) }
-    if (!added) throw new Error('Hevy pagination did not advance.')
-    if (workouts.length < 5) return [...allWorkouts.values()].sort((a,b)=>a.start_time.localeCompare(b.start_time))
+
+  // Fetch offset 0 alone first so auth errors, empty accounts, and tiny histories fail/finish fast.
+  const firstPage = await fetchWorkoutPageInternal(accessToken, username, 0)
+  if (!firstPage.length) return []
+  for (const raw of firstPage) {
+    const w = normalizeWorkout(raw)
+    allWorkouts.set(w.id, w)
   }
+  options?.onProgress?.({ loaded: allWorkouts.size })
+  if (firstPage.length < INTERNAL_PAGE_SIZE) return sortedWorkouts(allWorkouts)
+
+  let emittedPartial = false
+
+  for (let baseOffset = INTERNAL_PAGE_SIZE; baseOffset < 50000; baseOffset += INTERNAL_PAGE_SIZE * INTERNAL_WAVE_CONCURRENCY) {
+    const offsets: number[] = []
+    for (let i = 0; i < INTERNAL_WAVE_CONCURRENCY; i++) {
+      const nextOffset = baseOffset + i * INTERNAL_PAGE_SIZE
+      if (nextOffset < 50000) offsets.push(nextOffset)
+    }
+
+    const waveController = new AbortController()
+    const wavePromises = offsets.map((offset) => {
+      const p = fetchWorkoutPageInternal(accessToken, username, offset, waveController.signal)
+      // Prevent unhandled rejections if an earlier page in this wave hits EOF or throws and aborts trailing requests.
+      p.catch(() => {})
+      return p
+    })
+
+    try {
+      for (const promise of wavePromises) {
+        const page = await promise
+        if (!page.length) {
+          waveController.abort()
+          return sortedWorkouts(allWorkouts)
+        }
+        let added = 0
+        for (const raw of page) {
+          const w = normalizeWorkout(raw)
+          if (!allWorkouts.has(w.id)) added++
+          allWorkouts.set(w.id, w)
+        }
+        if (!added) throw new Error('Hevy pagination did not advance.')
+        if (page.length < INTERNAL_PAGE_SIZE) {
+          waveController.abort()
+          return sortedWorkouts(allWorkouts)
+        }
+      }
+    } catch (err) {
+      waveController.abort()
+      throw err
+    }
+
+    options?.onProgress?.({ loaded: allWorkouts.size })
+
+    // After the first full concurrent wave (~30 newest workouts), let the UI hydrate immediately
+    // while the remaining historical waves continue loading.
+    if (!emittedPartial) {
+      emittedPartial = true
+      options?.onPartial?.(sortedWorkouts(allWorkouts))
+    }
+  }
+
   throw new Error('Hevy workout history exceeds the supported import size.')
 }

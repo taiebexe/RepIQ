@@ -14,14 +14,20 @@ export const working = (set: HevySet) => set.set_type !== 'warmup' && set.reps !
 export function exerciseId(ex: HevyExercise): string { return ex.exercise_template_id || `local-${encodeURIComponent(ex.title.toLowerCase().trim())}` }
 export function muscle(ex: HevyExercise): string { return ex.muscle_group || 'unknown' }
 export function bodyweight(date: string, context: MetricContext): { weight: number | null; estimated: boolean } {
-  const dated = context.bodyweights.filter(b => b.date <= date && b.weightKg > 0).sort((a, b) => b.date.localeCompare(a.date))[0]
-  if (dated) return { weight: dated.weightKg, estimated: false }
+  let bestDate = ''
+  let bestWeight: number | null = null
+  for (const b of context.bodyweights) {
+    if (b.weightKg > 0 && b.date <= date && b.date > bestDate) {
+      bestDate = b.date
+      bestWeight = b.weightKg
+    }
+  }
+  if (bestWeight != null) return { weight: bestWeight, estimated: false }
   return { weight: context.manualBodyweight && context.manualBodyweight > 0 ? context.manualBodyweight : null, estimated: !!context.manualBodyweight }
 }
-export function effectiveLoad(set: HevySet, ex: HevyExercise, date: string, context: MetricContext): number | null {
+function effectiveLoadWithBw(set: HevySet, ex: HevyExercise, bw: number | null): number | null {
   const type = ex.exercise_type || 'unknown'
   if (type === 'bodyweight_reps' || type === 'bodyweight_assisted_reps') {
-    const bw = bodyweight(date, context).weight
     if (bw == null) return null
     // Adapter supplies assistance as a positive magnitude only when source semantics are known.
     if (type === 'bodyweight_assisted_reps' && !ex.assistance_verified) return null
@@ -32,16 +38,30 @@ export function effectiveLoad(set: HevySet, ex: HevyExercise, date: string, cont
   if (type !== 'weight_reps') return null
   return set.weight_kg != null && Number.isFinite(set.weight_kg) && set.weight_kg > 0 ? set.weight_kg : null
 }
+export function effectiveLoad(set: HevySet, ex: HevyExercise, date: string, context: MetricContext): number | null {
+  const type = ex.exercise_type || 'unknown'
+  const bw = type === 'bodyweight_reps' || type === 'bodyweight_assisted_reps' ? bodyweight(date, context).weight : null
+  return effectiveLoadWithBw(set, ex, bw)
+}
 export function streak(workouts: HevyWorkout[], context: MetricContext): number {
-  const weeks = new Set(workouts.filter(w => Date.parse(w.start_time) <= Date.parse(context.now)).map(w => monday(localDate(w.start_time, context.timezone))))
+  const nowMs = Date.parse(context.now)
+  const weeks = new Set<string>()
+  for (const w of workouts) {
+    if (Date.parse(w.start_time) <= nowMs) weeks.add(monday(localDate(w.start_time, context.timezone)))
+  }
   let cursor = monday(localDate(context.now, context.timezone)), total = 0
   if (!weeks.has(cursor)) cursor = addDays(cursor, -7)
   while (weeks.has(cursor)) { total++; cursor = addDays(cursor, -7) }
   return total
 }
 export function regression(sessions: Pick<ExerciseSession, 'date' | 'timestamp' | 'e1rm' | 'workoutId'>[], now: string): Trend {
-  const cutoff = Date.parse(now) - 56 * DAY
-  const points = [...new Map(sessions.filter(s => s.e1rm != null && s.e1rm > 0 && s.timestamp >= cutoff && s.timestamp <= Date.parse(now)).map(s => [s.workoutId, s])).values()].sort((a, b) => a.timestamp - b.timestamp)
+  const nowMs = Date.parse(now)
+  const cutoff = nowMs - 56 * DAY
+  const dedup = new Map<string, Pick<ExerciseSession, 'date' | 'timestamp' | 'e1rm' | 'workoutId'>>()
+  for (const s of sessions) {
+    if (s.e1rm != null && s.e1rm > 0 && s.timestamp >= cutoff && s.timestamp <= nowMs) dedup.set(s.workoutId, s)
+  }
+  const points = [...dedup.values()].sort((a, b) => a.timestamp - b.timestamp)
   const n = points.length, start = points[0]?.date || '', end = points[n - 1]?.date || ''
   const weeks = n ? daysBetween(start, end) / 7 : 0
   const base: Trend = { status: 'insufficient', slope: null, confidence: 'low', sessions: n, weeks, start, end, uncertainty: null }
@@ -56,14 +76,28 @@ export function regression(sessions: Pick<ExerciseSession, 'date' | 'timestamp' 
   const pct = slope / my * 100
   return { ...base, slope: pct, uncertainty, status: pct > 0.5 ? 'rising' : pct < -0.5 ? 'declining' : 'stalled', confidence: n >= 8 && weeks >= 5 && uncertainty < 0.5 ? 'high' : n >= 5 && uncertainty < 1 ? 'moderate' : 'low' }
 }
-export function sessionMetric(w: HevyWorkout, ex: HevyExercise, context: MetricContext): ExerciseSession {
-  const date = localDate(w.start_time, context.timezone)
-  const sets = ex.sets.filter(working).map(set => {
-    const load = effectiveLoad(set, ex, date, context)
-    return { set, load, e1rm: e1rm(load, set.reps, context.estimator), volume: load == null ? null : load * set.reps!, bodyweightEstimated: ex.exercise_type?.startsWith('bodyweight') ? bodyweight(date, context).estimated : false }
-  })
-  const rms = sets.flatMap(s=>s.e1rm==null?[]:[s.e1rm]), weights = sets.flatMap(s=>s.load==null?[]:[s.load])
-  return { workoutId: w.id, title:w.title, date, timestamp:Date.parse(w.start_time), exercise:ex, e1rm:rms.length?Math.max(...rms):null, topWeight:weights.length?Math.max(...weights):null, volume:sets.reduce((a,s)=>a+(s.volume??0),0), unknownVolumeSets:sets.filter(s=>s.volume==null).length, sets }
+export function sessionMetric(w: HevyWorkout, ex: HevyExercise, context: MetricContext, dateOverride?: string, tsOverride?: number): ExerciseSession {
+  const date = dateOverride ?? localDate(w.start_time, context.timezone)
+  const timestamp = tsOverride ?? Date.parse(w.start_time)
+  const isBw = ex.exercise_type?.startsWith('bodyweight') ?? false
+  const bwInfo = isBw ? bodyweight(date, context) : null
+  const sets = []
+  let maxE1rm: number | null = null
+  let maxWeight: number | null = null
+  let volume = 0
+  let unknownVolumeSets = 0
+  for (const set of ex.sets) {
+    if (!working(set)) continue
+    const load = effectiveLoadWithBw(set, ex, bwInfo?.weight ?? null)
+    const rm = e1rm(load, set.reps, context.estimator)
+    const setVol = load == null ? null : load * set.reps!
+    sets.push({ set, load, e1rm: rm, volume: setVol, bodyweightEstimated: bwInfo ? bwInfo.estimated : false })
+    if (rm != null && (maxE1rm == null || rm > maxE1rm)) maxE1rm = rm
+    if (load != null && (maxWeight == null || load > maxWeight)) maxWeight = load
+    if (setVol == null) unknownVolumeSets++
+    else volume += setVol
+  }
+  return { workoutId: w.id, title: w.title, date, timestamp, exercise: ex, e1rm: maxE1rm, topWeight: maxWeight, volume, unknownVolumeSets, sets }
 }
 export function frequency(workouts: HevyWorkout[], start: string, end: string, timezone: string): number {
   const weeks = Math.max(1, daysBetween(start,end)+1)/7
@@ -80,53 +114,155 @@ export function muscleSets(workouts: HevyWorkout[], weeks: number): MuscleMetric
   return Object.entries(groups).map(([name,g])=>({muscle:name,...g,sets:g.direct+g.secondary,weekly:(g.direct+g.secondary)/Math.max(1,weeks),percentage:total?(g.direct+g.secondary)/total*100:0})).sort((a,b)=>b.sets-a.sets)
 }
 export function computeMetrics(all: HevyWorkout[], context: MetricContext): Metrics {
-  const sorted=all.filter(w=>Number.isFinite(Date.parse(w.start_time))&&Date.parse(w.start_time)<=Date.parse(context.now)).sort((a,b)=>Date.parse(a.start_time)-Date.parse(b.start_time))
-  const today=localDate(context.now,context.timezone)
-  const range=context.range||{start:addDays(today,-83),end:today}
-  const inRange=(date:string)=>date>=range.start&&date<=range.end
-  const workouts=sorted.filter(w=>inRange(localDate(w.start_time,context.timezone)))
-  const allExercises=new Map<string,{ex:HevyExercise;sessions:ExerciseSession[]}>()
-  for(const w of sorted) for(const ex of w.exercises) {
-    const id=exerciseId(ex), item=allExercises.get(id)||{ex,sessions:[]}
-    const session=sessionMetric(w,ex,context)
-    const duplicate=item.sessions.find(s=>s.workoutId===w.id)
-    if(duplicate) { duplicate.sets.push(...session.sets); duplicate.volume+=session.volume; duplicate.unknownVolumeSets+=session.unknownVolumeSets; duplicate.e1rm=Math.max(duplicate.e1rm||0,session.e1rm||0)||null; duplicate.topWeight=Math.max(duplicate.topWeight||0,session.topWeight||0)||null } else item.sessions.push(session)
-    allExercises.set(id,item)
+  const nowMs = Date.parse(context.now)
+  const parsedWorkouts: { w: HevyWorkout; ts: number }[] = []
+  for (const w of all) {
+    const ts = Date.parse(w.start_time)
+    if (Number.isFinite(ts) && ts <= nowMs) parsedWorkouts.push({ w, ts })
   }
-  const records:RecordMetric[]=[]
-  const exercises:ExerciseMetric[]=[]
-  for(const [id,item] of allExercises) {
-    const best={e1rm:0,weight:0,volume:0}
-    for(const s of item.sessions) for(const type of ['e1rm','weight','volume'] as const) {
-      const v=type==='weight'?s.topWeight:s[type]
-      if(v!=null&&v>best[type]+1e-8) {
-        // First observations establish a baseline; they are not improvement PRs.
-        if(best[type]>0&&inRange(s.date)) records.push({exerciseId:id,exercise:item.ex.title,workoutId:s.workoutId,date:s.date,type,value:v})
-        best[type]=v
+  parsedWorkouts.sort((a, b) => a.ts - b.ts)
+
+  const today = localDate(context.now, context.timezone)
+  const range = context.range || { start: addDays(today, -83), end: today }
+  const inRange = (date: string) => date >= range.start && date <= range.end
+
+  const dayMap = new Map<string, Metrics['days'][number]>()
+  for (let date = range.start; date <= range.end; date = addDays(date, 1)) {
+    dayMap.set(date, { date, count: 0, volume: 0, workoutIds: [], unknown: 0 })
+  }
+  const weekMap = new Map<string, Metrics['weeks'][number]>()
+  for (let date = monday(range.start); date <= range.end; date = addDays(date, 7)) {
+    weekMap.set(date, { date, volume: 0, sets: 0, muscles: {}, partial: date < range.start || addDays(date, 6) > range.end })
+  }
+
+  const workouts: HevyWorkout[] = []
+  const allExercises = new Map<string, { ex: HevyExercise; sessions: ExerciseSession[] }>()
+  const streakWeeks = new Set<string>()
+  let totalSets = 0, volume = 0, unknown = 0
+  const durations: number[] = []
+
+  // Single pass over all chronological workouts: builds exercise history, streak weeks,
+  // and in-range daily/weekly aggregates without recomputing sessionMetric twice.
+  for (const { w, ts } of parsedWorkouts) {
+    const date = localDate(ts, context.timezone)
+    const weekStart = monday(date)
+    streakWeeks.add(weekStart)
+
+    const isInRange = inRange(date)
+    let day: Metrics['days'][number] | undefined
+    let week: Metrics['weeks'][number] | undefined
+    if (isInRange) {
+      workouts.push(w)
+      day = dayMap.get(date)!
+      week = weekMap.get(weekStart)!
+      day.count++
+      day.workoutIds.push(w.id)
+      const duration = (Date.parse(w.end_time) - ts) / 60000
+      if (duration > 0 && duration < 300) durations.push(duration)
+    }
+
+    for (const ex of w.exercises) {
+      const id = exerciseId(ex)
+      let item = allExercises.get(id)
+      if (!item) {
+        item = { ex, sessions: [] }
+        allExercises.set(id, item)
+      }
+      const session = sessionMetric(w, ex, context, date, ts)
+      if (isInRange && day && week) {
+        totalSets += session.sets.length
+        volume += session.volume
+        unknown += session.unknownVolumeSets
+        day.volume += session.volume
+        day.unknown += session.unknownVolumeSets
+        week.volume += session.volume
+        week.sets += session.sets.length
+        const mName = muscle(ex)
+        week.muscles[mName] = (week.muscles[mName] || 0) + session.sets.length
+      }
+
+      const last = item.sessions.at(-1)
+      const duplicate = last?.workoutId === w.id ? last : item.sessions.find(s => s.workoutId === w.id)
+      if (duplicate) {
+        duplicate.sets.push(...session.sets)
+        duplicate.volume += session.volume
+        duplicate.unknownVolumeSets += session.unknownVolumeSets
+        duplicate.e1rm = Math.max(duplicate.e1rm || 0, session.e1rm || 0) || null
+        duplicate.topWeight = Math.max(duplicate.topWeight || 0, session.topWeight || 0) || null
+      } else {
+        item.sessions.push(session)
       }
     }
-    const sessions=item.sessions.filter(s=>inRange(s.date))
-    if(!sessions.length)continue
-    const rms=sessions.flatMap(s=>s.e1rm==null?[]:[s.e1rm]), weights=sessions.flatMap(s=>s.topWeight==null?[]:[s.topWeight])
-    exercises.push({id,title:item.ex.title,muscle:muscle(item.ex),secondary:item.ex.secondary_muscles||[],relative:['machine','cable'].includes(item.ex.equipment||''),sessions,bestE1rm:rms.length?Math.max(...rms):null,topWeight:weights.length?Math.max(...weights):null,volume:sessions.reduce((a,s)=>a+s.volume,0),trend:regression(sessions,context.now)})
   }
-  exercises.sort((a,b)=>b.sessions.length-a.sessions.length||a.title.localeCompare(b.title))
-  const weeksCount=Math.max(1,daysBetween(range.start,range.end)+1)/7
-  const muscles=muscleSets(workouts,weeksCount)
-  const dayMap=new Map<string,Metrics['days'][number]>()
-  for(let date=range.start;date<=range.end;date=addDays(date,1))dayMap.set(date,{date,count:0,volume:0,workoutIds:[],unknown:0})
-  const weekMap=new Map<string,Metrics['weeks'][number]>()
-  for(let date=monday(range.start);date<=range.end;date=addDays(date,7))weekMap.set(date,{date,volume:0,sets:0,muscles:{},partial:date<range.start||addDays(date,6)>range.end})
-  let totalSets=0,volume=0,unknown=0
-  const durations:number[]=[]
-  for(const w of workouts) {
-    const date=localDate(w.start_time,context.timezone), day=dayMap.get(date)!,week=weekMap.get(monday(date))!
-    day.count++;day.workoutIds.push(w.id)
-    const duration=(Date.parse(w.end_time)-Date.parse(w.start_time))/60000
-    if(duration>0&&duration<300)durations.push(duration)
-    for(const ex of w.exercises){ const s=sessionMetric(w,ex,context); totalSets+=s.sets.length;volume+=s.volume;unknown+=s.unknownVolumeSets;day.volume+=s.volume;day.unknown+=s.unknownVolumeSets;week.volume+=s.volume;week.sets+=s.sets.length;week.muscles[muscle(ex)]=(week.muscles[muscle(ex)]||0)+s.sets.length }
+
+  let streakCount = 0
+  let cursor = monday(today)
+  if (!streakWeeks.has(cursor)) cursor = addDays(cursor, -7)
+  while (streakWeeks.has(cursor)) { streakCount++; cursor = addDays(cursor, -7) }
+
+  const records: RecordMetric[] = []
+  const exercises: ExerciseMetric[] = []
+  for (const [id, item] of allExercises) {
+    const best = { e1rm: 0, weight: 0, volume: 0 }
+    const rangeSessions: ExerciseSession[] = []
+    let bestE1rm: number | null = null
+    let topWeight: number | null = null
+    let exVolume = 0
+
+    for (const s of item.sessions) {
+      const sessionInRange = inRange(s.date)
+      for (const type of ['e1rm', 'weight', 'volume'] as const) {
+        const v = type === 'weight' ? s.topWeight : s[type]
+        if (v != null && v > best[type] + 1e-8) {
+          // First observations establish a baseline; they are not improvement PRs.
+          if (best[type] > 0 && sessionInRange) {
+            records.push({ exerciseId: id, exercise: item.ex.title, workoutId: s.workoutId, date: s.date, type, value: v })
+          }
+          best[type] = v
+        }
+      }
+      if (sessionInRange) {
+        rangeSessions.push(s)
+        if (s.e1rm != null && (bestE1rm == null || s.e1rm > bestE1rm)) bestE1rm = s.e1rm
+        if (s.topWeight != null && (topWeight == null || s.topWeight > topWeight)) topWeight = s.topWeight
+        exVolume += s.volume
+      }
+    }
+    if (!rangeSessions.length) continue
+    exercises.push({
+      id,
+      title: item.ex.title,
+      muscle: muscle(item.ex),
+      secondary: item.ex.secondary_muscles || [],
+      relative: ['machine', 'cable'].includes(item.ex.equipment || ''),
+      sessions: rangeSessions,
+      bestE1rm,
+      topWeight,
+      volume: exVolume,
+      trend: regression(rangeSessions, context.now),
+    })
   }
-  return {summary:{workouts:workouts.length,volume,sets:totalSets,streak:streak(sorted,context),duration:durations.length?durations.reduce((a,b)=>a+b,0)/durations.length:null,frequency:frequency(workouts,range.start,range.end,context.timezone),unknownVolumeSets:unknown,frequencyWeeks:weeksCount},exercises,records:records.sort((a,b)=>b.date.localeCompare(a.date)),muscles,days:[...dayMap.values()],weeks:[...weekMap.values()],workouts}
+  exercises.sort((a, b) => b.sessions.length - a.sessions.length || a.title.localeCompare(b.title))
+  const weeksCount = Math.max(1, daysBetween(range.start, range.end) + 1) / 7
+  const muscles = muscleSets(workouts, weeksCount)
+  return {
+    summary: {
+      workouts: workouts.length,
+      volume,
+      sets: totalSets,
+      streak: streakCount,
+      duration: durations.length ? durations.reduce((a, b) => a + b, 0) / durations.length : null,
+      frequency: workouts.length / weeksCount,
+      unknownVolumeSets: unknown,
+      frequencyWeeks: weeksCount,
+    },
+    exercises,
+    records: records.sort((a, b) => b.date.localeCompare(a.date)),
+    muscles,
+    days: [...dayMap.values()],
+    weeks: [...weekMap.values()],
+    workouts,
+  }
 }
 export function repRecords(sessions:ExerciseSession[]) {
   return Array.from({length:15},(_,i)=>{const reps=i+1;const candidates=sessions.flatMap(s=>s.sets.filter(m=>m.set.reps===reps&&m.load!=null).map(m=>({weight:m.load!,date:s.date,workoutId:s.workoutId}))).sort((a,b)=>b.weight-a.weight);return {reps,best:candidates[0]||null}})

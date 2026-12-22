@@ -78,3 +78,121 @@ it('normalizes Hevy session expiry to epoch milliseconds',async()=>{
  expect(toEpochMs('1793353560')).toBe(1793353560000)
  expect(toEpochMs(null)).toBeUndefined();expect(toEpochMs('soon')).toBeUndefined()
 })
+it('fetches internal workouts in concurrent waves, streams progress/partial, and stops cleanly at EOF',async()=>{
+ const { fetchAllWorkoutsInternal }=await import('../lib/hevy-internal')
+ const totalWorkouts=38
+ const all=Array.from({length:totalWorkouts},(_,i)=>({...workout(`2026-10-${String(1+(i%28)).padStart(2,'0')}T12:${String(i%60).padStart(2,'0')}:00Z`),id:`w-${i}`}))
+ const seenOffsets:number[]=[]
+ vi.stubGlobal('fetch',vi.fn(async(url:string)=>{
+  const offset=Number(new URL(url).searchParams.get('offset'))
+  seenOffsets.push(offset)
+  // Simulate an error well past EOF in the same wave; it must be ignored once an earlier offset hits EOF.
+  if(offset>=45)return new Response('past end',{status:500})
+  return Response.json({workouts:all.slice(offset,offset+5)})
+ }))
+ const progressCounts:number[]=[],partialCounts:number[]=[]
+ const result=await fetchAllWorkoutsInternal('tok','athlete',{
+  onProgress:({loaded})=>progressCounts.push(loaded),
+  onPartial:(ws)=>partialCounts.push(ws.length),
+ })
+ expect(result).toHaveLength(totalWorkouts)
+ expect(seenOffsets[0]).toBe(0)
+ expect(progressCounts[0]).toBe(5)
+ expect(partialCounts).toEqual([30])
+})
+it('requests 100 templates per page, skips templates when incremental sync has no updates, and fetches multi-page workouts concurrently',async()=>{
+ const urls:string[]=[]
+ vi.stubGlobal('fetch',vi.fn(async(url:string)=>{
+  urls.push(url)
+  const u=new URL(url),page=Number(u.searchParams.get('page'))
+  if(url.includes('exercise_templates'))return Response.json({page,page_count:1,exercise_templates:[]})
+  if(url.includes('body_measurements'))return Response.json({page,page_count:1,body_measurements:[]})
+  if(url.includes('workouts/events'))return Response.json({page:1,page_count:1,events:[]})
+  return Response.json({page,page_count:8,workouts:Array.from({length:10},(_,i)=>({...workout(),id:`p${page}-${i}`}))})
+ }))
+ const partials:number[]=[]
+ const full=await syncPublic('key',undefined,{onPartial:(d)=>partials.push(d.workouts.length)})
+ expect(full.workouts).toHaveLength(80)
+ expect(partials).toHaveLength(1)
+ expect(partials[0]).toBeGreaterThanOrEqual(20)
+ expect(urls.some(u=>u.includes('exercise_templates')&&u.includes('pageSize=100'))).toBe(true)
+
+ urls.length=0
+ const incremental=await syncPublic('key',full)
+ expect(incremental.workouts).toHaveLength(80)
+ expect(urls.some(u=>u.includes('exercise_templates'))).toBe(false)
+})
+it('compacts and expands datasets without losing fields and shrinks storage significantly',async()=>{
+ const { generateDemo }=await import('../lib/demo')
+ const { compactDataset,expandDataset }=await import('../lib/client/session')
+ const demo=generateDemo()
+ const fullJson=JSON.stringify(demo)
+ const compact=compactDataset(demo)
+ const compactJson=JSON.stringify(compact)
+ expect(compactJson.length).toBeLessThan(fullJson.length*0.6)
+ const restored=expandDataset(JSON.parse(compactJson))
+ expect(restored.workouts).toHaveLength(demo.workouts.length)
+ expect(restored.bodyweights).toEqual(demo.bodyweights)
+ expect(restored.workouts[0].exercises[0].sets).toEqual(demo.workouts[0].exercises[0].sets)
+})
+it('consumes NDJSON progress, partial, and final dataset stream frames',async()=>{
+ const { consumeSyncResponse }=await import('../lib/client/session')
+ const base={workouts:[workout()],bodyweights:[],warnings:[],syncedAt:context.now}
+ const frames=[
+  JSON.stringify({type:'progress',loaded:10,total:20}),
+  JSON.stringify({type:'partial',dataset:base,loaded:10,total:20}),
+  JSON.stringify({type:'done',dataset:{...base,workouts:[workout(),{...workout(),id:'w2'}]}}),
+ ].join('\n')+'\n'
+ const encoder=new TextEncoder()
+ const stream=new ReadableStream<Uint8Array>({
+  start(controller){
+   controller.enqueue(encoder.encode(frames.slice(0,50)))
+   controller.enqueue(encoder.encode(frames.slice(50)))
+   controller.close()
+  },
+ })
+ const progress:number[]=[],partials:number[]=[]
+ const res=new Response(stream,{status:200,headers:{'Content-Type':'application/x-ndjson; charset=utf-8'}})
+ const result=await consumeSyncResponse(res,{
+  onProgress:(p)=>progress.push(p.loaded),
+  onPartial:(d)=>partials.push(d.workouts.length),
+ })
+ expect(progress).toEqual([10])
+ expect(partials).toEqual([1])
+ expect(result.workouts).toHaveLength(2)
+})
+it('streams NDJSON progress/partial/done and sanitized errors from POST /api/hevy/workouts',async()=>{
+ const { POST }=await import('../app/api/hevy/workouts/route')
+ const { consumeSyncResponse }=await import('../lib/client/session')
+ const all=Array.from({length:34},(_,i)=>({...workout(`2026-10-${String(1+(i%28)).padStart(2,'0')}T12:${String(i%60).padStart(2,'0')}:00Z`),id:`s-${i}`}))
+ vi.stubGlobal('fetch',vi.fn(async(url:string)=>{
+  const offset=Number(new URL(url).searchParams.get('offset'))
+  return Response.json({workouts:all.slice(offset,offset+5)})
+ }))
+ const req=new Request('http://localhost/api/hevy/workouts',{
+  method:'POST',
+  headers:{'Content-Type':'application/json',Accept:'application/x-ndjson','x-forwarded-for':'198.51.100.42'},
+  body:JSON.stringify({authType:'credentials',accessToken:'tok',username:'lifter',partial:true}),
+ })
+ const res=await POST(req)
+ expect(res.status).toBe(200)
+ expect(res.headers.get('Content-Type')).toContain('application/x-ndjson')
+ expect(res.headers.get('Cache-Control')).toContain('no-store')
+ const partials:number[]=[],progress:number[]=[]
+ const dataset=await consumeSyncResponse(res,{
+  onProgress:(p)=>progress.push(p.loaded),
+  onPartial:(d)=>partials.push(d.workouts.length),
+ })
+ expect(dataset.workouts).toHaveLength(34)
+ expect(partials).toEqual([30])
+ expect(progress.length).toBeGreaterThanOrEqual(2)
+
+ // Streamed upstream auth errors must surface cleanly without leaking raw upstream text.
+ vi.stubGlobal('fetch',vi.fn(async()=>new Response('raw secret body',{status:401})))
+ const errRes=await POST(new Request('http://localhost/api/hevy/workouts',{
+  method:'POST',
+  headers:{'Content-Type':'application/json',Accept:'application/x-ndjson','x-forwarded-for':'198.51.100.43'},
+  body:JSON.stringify({authType:'credentials',accessToken:'bad',username:'lifter',partial:true}),
+ }))
+ await expect(consumeSyncResponse(errRes)).rejects.toThrow('Hevy did not accept this session')
+})

@@ -1,6 +1,6 @@
 'use client'
 
-import { ReactNode } from 'react'
+import { ReactNode, useState } from 'react'
 
 export function cn(...classes: (string | false | null | undefined)[]) {
   return classes.filter(Boolean).join(' ')
@@ -147,6 +147,30 @@ export function Spinner({ className }: { className?: string }) {
 
 export function Skeleton({ className }: { className?: string }) {
   return <div className={cn('animate-pulse rounded bg-raised', className)} />
+}
+
+/** Defers rendering heavy detail tables until the disclosure is actually opened. */
+export function LazyDetails({
+  summary,
+  className,
+  children,
+}: {
+  summary: ReactNode
+  className?: string
+  children: () => ReactNode
+}) {
+  const [open, setOpen] = useState(false)
+  return (
+    <details
+      className={cn('mt-3 text-xs text-muted', className)}
+      onToggle={(e) => setOpen(e.currentTarget.open)}
+    >
+      <summary className="w-fit cursor-pointer rounded py-1 hover:text-ink">
+        {summary}
+      </summary>
+      {open ? children() : null}
+    </details>
+  )
 }
 
 /** Shared tooltip body for Recharts charts. */
